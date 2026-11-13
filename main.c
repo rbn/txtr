@@ -7,10 +7,19 @@
 #define MAXHEIGHT 20
 #define MINHEIGHT 2
 #define MINWIDTH 1
-static struct termios original;
-static struct termios modified;
 
-int setterm() {
+typedef enum {
+  MODE_NORMAL = 110, // 'n'
+  MODE_INSERT = 105,
+
+} Mode;
+
+struct termios original;
+struct termios modified;
+int curs_row = 2, curs_col = 1;
+Mode current_mode = MODE_NORMAL;
+
+int set_term() {
 
   /* terminal settings - save->copy->change->restore */
   if (tcgetattr(STDIN_FILENO, &original) == -1) {
@@ -32,7 +41,7 @@ int setterm() {
   return EXIT_SUCCESS;
 }
 
-int unsetterm() {
+int unset_term() {
 
   /* restore term settings */
   if (tcsetattr(STDIN_FILENO, TCSANOW, &original) == -1) {
@@ -41,13 +50,29 @@ int unsetterm() {
   }
   return EXIT_SUCCESS;
 }
+void draw_header() {
+  printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
+  printf("\x1b[48;2;147;112;219m"); /* MediumPurple background */
+  printf("\x1b[2K");                /* Fill the header row */
+  printf("\x1b[96m◆  ");            /* Cyan diamond */
+  printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
+  printf("\x1b[1;3mtxtr  \x1b[0m"); /* Bold italic title, then reset */
+}
 
-static int curs_row = 2, curs_col = 1;
+void draw_statusbar() {
+  printf("\x1b[0m\x1b[21;1H");
+  printf("\x1b[48;2;0;0;245m"); // text color
+  printf("\x1b[2K");
+  printf("\x1b[96m◆  ");
+  printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
+  printf("row %d  col %d  mode: %c\x1b[0m", curs_row, curs_col, current_mode);
+}
 
-void setcursor(int row, int col) {
+void set_cursor(int row, int col) {
   if (row > MAXHEIGHT || row < MINHEIGHT || col > MAXWIDTH || col < MINWIDTH)
     return;
 
+  draw_statusbar();
   printf("\x1b[%d;%dH", curs_row, curs_col);
   fflush(stdout);
 }
@@ -79,33 +104,20 @@ void movecursor(char dir, int places) {
   if (dir == 'j')
     movecursordown(places);
 
-  setcursor(curs_row, curs_col);
+  set_cursor(curs_row, curs_col);
 }
 
-void drawheader() {
-  printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
-  printf("\x1b[48;2;147;112;219m"); /* MediumPurple background */
-  printf("\x1b[2K");                /* Fill the header row */
-  printf("\x1b[96m◆  ");            /* Cyan diamond */
-  printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
-  printf("\x1b[1;3mtxtr  \x1b[0m"); /* Bold italic title, then reset */
-}
-
-void drawstatusbar() {
-  printf("\x1b[0m\x1b[21;1H");
-  printf("\x1b[48;2;147;112;219m");
-  printf("\x1b[2K");
-  printf("\x1b[96m◆  ");
-  printf("\x1b[38;2;245;245;245m");
-  printf("row %d  col %d\x1b[0m", curs_row, curs_col);
+void set_mode(Mode mode) {
+  current_mode = mode;
+  set_cursor(curs_row, curs_col);
 }
 
 /* enter alternate screen */
 void setscreen() {
   printf("\x1b[?1049h"); /* Enter the alternate screen */
-  drawheader();
-  drawstatusbar();
-  setcursor(MINHEIGHT, MINWIDTH);
+  draw_header();
+  draw_statusbar();
+  set_cursor(MINHEIGHT, MINWIDTH);
   fflush(stdout);
 }
 void unsetscreen() {
@@ -116,7 +128,7 @@ void unsetscreen() {
 /* txtr: my very own text editor */
 int main(void) {
 
-  if (setterm() != EXIT_SUCCESS)
+  if (set_term() != EXIT_SUCCESS)
     return EXIT_FAILURE;
 
   setscreen();
@@ -134,12 +146,17 @@ int main(void) {
     case 'j':
     case 'k':
       movecursor(c, 1);
+      break;
+    case MODE_INSERT:
+    case MODE_NORMAL:
+      set_mode(c);
+      break;
     default:
       break;
     }
   }
 
-  if (unsetterm() != EXIT_SUCCESS) {
+  if (unset_term() != EXIT_SUCCESS) {
     unsetscreen();
     return EXIT_FAILURE;
   }
