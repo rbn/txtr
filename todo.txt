@@ -1,0 +1,4 @@
+* move cursor / proposed move similar to how pong dev and sketchtool do it
+* observer pattern for status bar - maybe -- only if multiple things need to
+observe it - would be good to do it though
+* generics - C vs C# - can I fit in?
