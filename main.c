@@ -1,6 +1,7 @@
 // ./txtr 2>| txtr.log
 // tail -F txtr.log
 
+#include "buffer.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +13,6 @@
 #define MINHEIGHT 2
 #define MINWIDTH 1
 #define MAXLINES 20
-#define MAXLINECHARS 20
 
 typedef enum {
   MODE_NORMAL = 110, // 'n'
@@ -24,7 +24,6 @@ struct termios original;
 struct termios modified;
 int curs_row = 2, curs_col = 1;
 Mode current_mode = MODE_NORMAL;
-char buff[MAXLINECHARS] = "   helo  jkj";
 
 int set_term() {
 
@@ -58,7 +57,7 @@ int unset_term() {
   return EXIT_SUCCESS;
 }
 void draw_header() {
-  // \x1b[ ==> escape sequence => interpret following bytes as a command
+  // \x1b[ ==> escape sequence
   printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
   printf("\x1b[48;2;147;112;219m"); /* MediumPurple background */
   printf("\x1b[2K");                /* Fill the header row */
@@ -73,7 +72,10 @@ void draw_statusbar() {
   printf("\x1b[2K");
   printf("\x1b[96m◆  ");
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
-  printf("row %d  col %d  mode: %c\x1b[0m", curs_row, curs_col, current_mode);
+  printf("\x1b[44m txtr \x1b[34;100m\uE0B0"
+         "\x1b[97m [unnamed] \x1b[90;44m\uE0B0");
+  printf("\x1b[97m  row %d  col %d  mode: %c  \x1b[90\n", curs_row, curs_col,
+         current_mode);
 }
 
 void position_cursor(int row, int col) { printf("\x1b[%d;%dH", row, col); }
@@ -82,18 +84,21 @@ void draw_viewport() {
   position_cursor(2, 1);
   printf("\x1b[48;2;56;56;56m");    /* MediumPurple background */
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
-  printf("%s\x1b[2m◆\x1b[0m", buff);
+  printf("%s\x1b[2m◆\x1b[0m", buffer_text());
   position_cursor(curs_row, curs_col);
   fflush(stdout);
 }
 
-void update_screen(int row, int col) {
-  if (row > MAXHEIGHT || row < MINHEIGHT || col > MAXWIDTH || col < MINWIDTH)
+void update_screen() {
+
+  if (curs_row > MAXHEIGHT || curs_row < MINHEIGHT || curs_col > MAXWIDTH ||
+      curs_col < MINWIDTH)
     return;
 
   draw_header();
   draw_statusbar();
   draw_viewport();
+  position_cursor(curs_row, curs_col);
   printf("\x1b[%d;%dH", curs_row, curs_col);
   fflush(stdout);
 }
@@ -104,7 +109,7 @@ void move_cursor_left(int places) {
 
 void move_cursor_right(int places) {
   int next_col = curs_col + places;
-  int last_col = (int)strlen(buff) + 1;
+  int last_col = (int)buffer_length() + 1;
 
   if (next_col <= last_col)
     curs_col = next_col;
@@ -124,12 +129,8 @@ void movecursor(char dir, int places) {
     move_cursor_right(places);
   if (dir == 'h')
     move_cursor_left(places);
-  // if (dir == 'k')
-  //   move_cursor_up(places);
-  // if (dir == 'j')
-  //   move_cursor_down(places);
 
-  update_screen(curs_row, curs_col);
+  update_screen();
 }
 
 void set_mode(Mode mode) {
@@ -139,46 +140,33 @@ void set_mode(Mode mode) {
   if (mode == 'i') {
     current_mode = mode;
   }
-  update_screen(curs_row, curs_col);
+  update_screen();
 }
 
 /* enter alternate screen */
 void set_screen() {
-  printf("\x1b[?1049h"); /* Enter the alternate screen */
-  update_screen(MINHEIGHT, MINWIDTH);
-  fflush(stdout);
+  fputs("\x1b[?1049h", stdout); /* Enter the alternate screen */
 }
-void unsetscreen() {
+void unset_screen() {
   /* restore screen */
   printf("\x1b[?1049l");
   fflush(stdout);
 }
 
-void insert_char(char c) {
-  size_t index = curs_col - 1;
-  // move everything to the right of the insert index over 1, if room
-  // remember to include the null byte
-  // insert new character into insert index
-  // advance cursor
-  // redraw
-  size_t len = strlen(buff);
-  size_t capacity = sizeof(buff);
+void startup() {
+  set_screen();
+  update_screen();
+  fflush(stdout);
+}
 
-  fprintf(stderr, "index = %zu, c = %c, cap = %zu, len = %zu\n", index, c,
-          capacity, len);
-
-  // is there enough room for a char?
-  if (index > len || capacity - len < 2)
-    return;
-
-  // loop must account for \0
-  for (size_t i = len + 1; i > index; --i) {
-    buff[i] = buff[i - 1];
+int teardown() {
+  if (unset_term() != EXIT_SUCCESS) {
+    unset_screen();
+    return EXIT_FAILURE;
   }
-  buff[index] = c;
 
-  move_cursor_right(1);
-  update_screen(curs_row, curs_col);
+  unset_screen();
+  return EXIT_SUCCESS;
 }
 
 /* txtr: my very own text editor */
@@ -193,17 +181,29 @@ int main(void) {
   if (set_term() != EXIT_SUCCESS)
     return EXIT_FAILURE;
 
-  set_screen();
+  startup();
 
   // p => proposed
   int c, running = 1;
 
   while (running && (c = getchar()) != EOF) {
+
     if (current_mode == MODE_INSERT) {
       if (c == '\x1b')
         set_mode(MODE_NORMAL);
-      else if (c >= ' ' && c <= '~')
-        insert_char(c);
+      else if (c == '\b' || c == '\x7f') { // local keyboard mapping issue
+        {
+          size_t pos = curs_col - 1;
+          delete_char(pos);
+          move_cursor_left(1);
+          update_screen();
+        }
+      } else if (c >= ' ' && c <= '~') {
+        size_t pos = curs_col - 1;
+        insert_char(c, pos);
+        move_cursor_right(1);
+        update_screen();
+      }
       continue;
     }
     switch (c) {
@@ -220,15 +220,13 @@ int main(void) {
     case MODE_NORMAL:
       set_mode(c);
       break;
-    default:
+    case '\b':
+      delete_char();
       break;
     }
   }
 
-  if (unset_term() != EXIT_SUCCESS) {
-    unsetscreen();
+  if (teardown() != EXIT_SUCCESS)
     return EXIT_FAILURE;
-  }
-
-  unsetscreen();
+  return EXIT_SUCCESS;
 }

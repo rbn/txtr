@@ -4,3 +4,4 @@ observe it - would be good to do it though
 * generics - C vs C# - can I fit in?
 * which vars in main and otherwise should be static?
 * only move cursor to the right as far as there is text
+* prime - control-f, tmux sessionizer ("writing my own neovim")
