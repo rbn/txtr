@@ -16,7 +16,7 @@
 
 typedef enum {
   MODE_NORMAL = 110, // 'n'
-  MODE_INSERT = 105,
+  MODE_INSERT = 105, // 'i'
 
 } Mode;
 
@@ -24,7 +24,7 @@ struct termios original;
 struct termios modified;
 int curs_row = 2, curs_col = 1;
 Mode current_mode = MODE_NORMAL;
-char buff[MAXLINES] = "   helo";
+char buff[MAXLINECHARS] = "   helo  jkj";
 
 int set_term() {
 
@@ -80,9 +80,9 @@ void position_cursor(int row, int col) { printf("\x1b[%d;%dH", row, col); }
 
 void draw_viewport() {
   position_cursor(2, 1);
-  printf("\x1b[48;2;147;112;219m"); /* MediumPurple background */
+  printf("\x1b[48;2;56;56;56m");    /* MediumPurple background */
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
-  printf("%s\x1b[0m", buff);
+  printf("%s\x1b[2m◆\x1b[0m", buff);
   position_cursor(curs_row, curs_col);
   fflush(stdout);
 }
@@ -103,7 +103,11 @@ void move_cursor_left(int places) {
 }
 
 void move_cursor_right(int places) {
-  curs_col = curs_col + places <= MAXWIDTH ? curs_col + places : curs_col;
+  int next_col = curs_col + places;
+  int last_col = (int)strlen(buff) + 1;
+
+  if (next_col <= last_col)
+    curs_col = next_col;
 }
 void move_cursor_up(int places) {
   curs_row = curs_row - places > 1 ? curs_row - places : curs_row;
@@ -120,10 +124,10 @@ void movecursor(char dir, int places) {
     move_cursor_right(places);
   if (dir == 'h')
     move_cursor_left(places);
-  if (dir == 'k')
-    move_cursor_up(places);
-  if (dir == 'j')
-    move_cursor_down(places);
+  // if (dir == 'k')
+  //   move_cursor_up(places);
+  // if (dir == 'j')
+  //   move_cursor_down(places);
 
   update_screen(curs_row, curs_col);
 }
@@ -151,7 +155,7 @@ void unsetscreen() {
 }
 
 void insert_char(char c) {
-  int insert_index = curs_col - 1;
+  size_t index = curs_col - 1;
   // move everything to the right of the insert index over 1, if room
   // remember to include the null byte
   // insert new character into insert index
@@ -160,14 +164,21 @@ void insert_char(char c) {
   size_t len = strlen(buff);
   size_t capacity = sizeof(buff);
 
-  if (capacity - len < 2) // null byte
+  fprintf(stderr, "index = %zu, c = %c, cap = %zu, len = %zu\n", index, c,
+          capacity, len);
+
+  // is there enough room for a char?
+  if (index > len || capacity - len < 2)
     return;
 
-  fprintf(stderr, "insert_index = %d, c = %c, cap = %zu, len = %zu\n",
-          insert_index, c, capacity, len);
-  buff[insert_index] = c;
+  // loop must account for \0
+  for (size_t i = len + 1; i > index; --i) {
+    buff[i] = buff[i - 1];
+  }
+  buff[index] = c;
+
   move_cursor_right(1);
-  update_screen(curs_row, curs_col - 1);
+  update_screen(curs_row, curs_col);
 }
 
 /* txtr: my very own text editor */
