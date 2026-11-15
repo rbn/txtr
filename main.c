@@ -2,10 +2,11 @@
 // tail -F txtr.log
 
 #include "buffer.h"
+#include "terminal.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <termios.h>
 #include <unistd.h>
 
 #define MAXWIDTH 20
@@ -13,6 +14,8 @@
 #define MINHEIGHT 2
 #define MINWIDTH 1
 #define MAXLINES 20
+#define START_ROW 2
+#define START_COL 1
 
 typedef enum {
   MODE_NORMAL = 110, // 'n'
@@ -20,42 +23,9 @@ typedef enum {
 
 } Mode;
 
-struct termios original;
-struct termios modified;
 int curs_row = 2, curs_col = 1;
 Mode current_mode = MODE_NORMAL;
 
-int set_term() {
-
-  /* terminal settings - save->copy->change->restore */
-  if (tcgetattr(STDIN_FILENO, &original) == -1) {
-    perror("txtr: get terminal settings");
-    return EXIT_FAILURE;
-  }
-
-  modified = original;
-
-  modified.c_lflag &= ~(ICANON | ECHO);
-  modified.c_cc[VMIN] = 1;
-  modified.c_cc[VTIME] = 0;
-
-  if (tcsetattr(STDIN_FILENO, TCSANOW, &modified) == -1) {
-    perror("txtr: set terminal settings");
-    return EXIT_FAILURE;
-  }
-
-  return EXIT_SUCCESS;
-}
-
-int unset_term() {
-
-  /* restore term settings */
-  if (tcsetattr(STDIN_FILENO, TCSANOW, &original) == -1) {
-    perror("txtr: restore terminal settings");
-    return EXIT_FAILURE;
-  }
-  return EXIT_SUCCESS;
-}
 void draw_header() {
   // \x1b[ ==> escape sequence
   printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
@@ -81,7 +51,7 @@ void draw_statusbar() {
 void position_cursor(int row, int col) { printf("\x1b[%d;%dH", row, col); }
 
 void draw_viewport() {
-  position_cursor(2, 1);
+  position_cursor(START_ROW, START_COL);
   printf("\x1b[48;2;56;56;56m");    /* MediumPurple background */
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
   printf("%s\x1b[2m◆\x1b[0m", buffer_text());
@@ -133,7 +103,7 @@ void movecursor(char dir, int places) {
   update_screen();
 }
 
-void set_mode(Mode mode) {
+void set_editor_mode(Mode mode) {
   if (mode == 'n') {
     current_mode = mode;
   }
@@ -144,33 +114,16 @@ void set_mode(Mode mode) {
 }
 
 /* enter alternate screen */
-void set_screen() {
+void enter_interface() {
   fputs("\x1b[?1049h", stdout); /* Enter the alternate screen */
 }
-void unset_screen() {
+void exit_interface() {
   /* restore screen */
   printf("\x1b[?1049l");
   fflush(stdout);
 }
 
-void startup() {
-  set_screen();
-  update_screen();
-  fflush(stdout);
-}
-
-int teardown() {
-  if (unset_term() != EXIT_SUCCESS) {
-    unset_screen();
-    return EXIT_FAILURE;
-  }
-
-  unset_screen();
-  return EXIT_SUCCESS;
-}
-
-/* txtr: my very own text editor */
-int main(void) {
+int startup() {
   // during dev only - create log
   if (freopen("txtr.log", "w", stderr) == NULL)
     return EXIT_FAILURE;
@@ -178,10 +131,31 @@ int main(void) {
   // unbuffer stderr so it immed prints to file - for logging during dev
   setvbuf(stderr, NULL, _IONBF, 0);
 
-  if (set_term() != EXIT_SUCCESS)
+  enter_interface();
+  init_buffer();
+  update_screen();
+  fflush(stdout);
+  return EXIT_SUCCESS;
+}
+
+int teardown() {
+  if (unset_terminal() != EXIT_SUCCESS) {
+    exit_interface();
+    return EXIT_FAILURE;
+  }
+
+  exit_interface();
+  return EXIT_SUCCESS;
+}
+
+/* txtr: my very own text editor */
+int main(void) {
+
+  if (set_terminal() != EXIT_SUCCESS)
     return EXIT_FAILURE;
 
-  startup();
+  if (startup() != EXIT_SUCCESS)
+    return EXIT_FAILURE;
 
   // p => proposed
   int c, running = 1;
@@ -190,7 +164,7 @@ int main(void) {
 
     if (current_mode == MODE_INSERT) {
       if (c == '\x1b')
-        set_mode(MODE_NORMAL);
+        set_editor_mode(MODE_NORMAL);
       else if (c == '\b' || c == '\x7f') { // local keyboard mapping issue
         {
           size_t pos = curs_col - 1;
@@ -200,9 +174,11 @@ int main(void) {
         }
       } else if (c >= ' ' && c <= '~') {
         size_t pos = curs_col - 1;
-        insert_char(c, pos);
-        move_cursor_right(1);
-        update_screen();
+        if (insert_char(c, pos)) {
+
+          move_cursor_right(1);
+          update_screen();
+        }
       }
       continue;
     }
@@ -218,10 +194,7 @@ int main(void) {
       break;
     case MODE_INSERT:
     case MODE_NORMAL:
-      set_mode(c);
-      break;
-    case '\b':
-      delete_char();
+      set_editor_mode(c);
       break;
     }
   }
