@@ -4,12 +4,20 @@
 #ifndef BUFFER_H
 #define BUFFER_H
 
-void init_buffer();
+#define MAXCHARS 20
+
+typedef struct {
+  char chrs[MAXCHARS];
+  size_t start_gap;
+  size_t end_gap;
+} Line;
+
+Line *insert_new_line_at(size_t line_no);
 bool insert_char(char c, size_t pos);
 void delete_char(size_t pos);
 const char *buffer_text(size_t line_index);
 size_t buffer_length();
 size_t buffer_line_count();
-void split_line(size_t pos);
+size_t split_line(size_t pos);
 
 #endif

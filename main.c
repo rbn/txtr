@@ -22,7 +22,7 @@ typedef enum {
 
 } Mode;
 
-int curs_row = 2, curs_col = 1;
+size_t curs_row = 2, curs_col = 1;
 Mode current_mode = MODE_NORMAL;
 
 void draw_header() {
@@ -44,7 +44,7 @@ void draw_statusbar() {
   printf("\x1b[44m txtr \x1b[34;100m\uE0B0"
          "\x1b[97m [unnamed] \x1b[90;48;2;0;0;245m\uE0B0");
   printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m"
-         "  row %d  col %d  mode: %c  \x1b[34;100m\n",
+         "  row %zu  col %zu  mode: %c  \x1b[34;100m\n",
          curs_row, curs_col, current_mode);
 }
 
@@ -75,7 +75,7 @@ void update_screen() {
   draw_statusbar();
   draw_viewport();
   position_cursor(curs_row, curs_col);
-  printf("\x1b[%d;%dH", curs_row, curs_col);
+  printf("\x1b[%zu;%zuH", curs_row, curs_col);
   fflush(stdout);
 }
 
@@ -95,6 +95,8 @@ void move_cursor_up(int places) {
 }
 
 void move_cursor_down(int places) {
+  if (curs_row >= buffer_line_count() + 1)
+    return;
   curs_row = curs_row + places <= MAXHEIGHT ? curs_row + places : curs_row;
 }
 void movecursor(char dir, int places) {
@@ -105,10 +107,20 @@ void movecursor(char dir, int places) {
     move_cursor_right(places);
   if (dir == 'h')
     move_cursor_left(places);
-
+  if (dir == 'j')
+    move_cursor_down(places);
+  if (dir == 'k')
+    move_cursor_up(places);
   update_screen();
 }
 
+void move_cursor_xy(int row, int col) {
+  if (row > MAXHEIGHT || row < MINHEIGHT || col > MAXWIDTH || col < MINWIDTH)
+    return;
+
+  curs_row = row;
+  curs_col = col;
+}
 void set_editor_mode(Mode mode) {
   if (mode == 'n') {
     current_mode = mode;
@@ -139,7 +151,7 @@ int startup() {
   setvbuf(stderr, NULL, _IONBF, 0);
 
   enter_interface();
-  init_buffer();
+  insert_new_line_at(0);
   update_screen();
   fflush(stdout);
   return EXIT_SUCCESS;
@@ -178,7 +190,8 @@ int main(void) {
         move_cursor_left(1);
         update_screen();
       } else if (c == '\n') {
-        split_line(curs_col);
+        size_t next_row_index = split_line(pos);
+        move_cursor_xy(next_row_index + 2, 1); // hdr + idx offset == 2
         update_screen();
       } else if (c >= ' ' && c <= '~') {
         if (insert_char(c, pos)) {
