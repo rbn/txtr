@@ -7,8 +7,9 @@
 void init_buffer();
 bool insert_char(char c, size_t pos);
 void delete_char(size_t pos);
-const char *buffer_text(void);
+const char *buffer_text(size_t line_index);
 size_t buffer_length();
-void split_line();
+size_t buffer_line_count();
+void split_line(size_t pos);
 
 #endif

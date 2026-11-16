@@ -54,7 +54,13 @@ void draw_viewport() {
   position_cursor(START_ROW, START_COL);
   printf("\x1b[48;2;56;56;56m");    /* background color */
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
-  printf("%s\x1b[2m◆\x1b[0m", buffer_text());
+
+  size_t i = 0;
+  while (i < buffer_line_count()) {
+    printf("%s\x1b[2m◆\x1b[0m", buffer_text(i++));
+    position_cursor(START_ROW + i, START_COL);
+  }
+
   position_cursor(curs_row, curs_col);
   fflush(stdout);
 }
@@ -172,7 +178,8 @@ int main(void) {
         move_cursor_left(1);
         update_screen();
       } else if (c == '\n') {
-        split_line();
+        split_line(curs_col);
+        update_screen();
       } else if (c >= ' ' && c <= '~') {
         if (insert_char(c, pos)) {
           move_cursor_right(1);
