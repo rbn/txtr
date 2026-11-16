@@ -16,7 +16,6 @@ int set_terminal() {
   }
 
   modified = original;
-
   modified.c_lflag &= ~(ICANON | ECHO);
   modified.c_cc[VMIN] = 1;
   modified.c_cc[VTIME] = 0;

@@ -5,72 +5,80 @@
 #include <string.h>
 
 #define MAXCHARS 20
-#define NULL_BYTE 1
-static char buff[MAXCHARS] = "abc def";
-static size_t start_gap;
-static size_t end_gap;
+#define MAXLINES 5
+
+typedef struct {
+  char buff[MAXCHARS];
+  size_t start_gap;
+  size_t end_gap;
+} Line;
+
+static Line lines[MAXLINES] = {{"abc def", 0, 20}};
+static int current_line_index = 0;
+
+// static char buff[MAXCHARS];
+// static size_t start_gap;
+// static size_t end_gap;
 
 const char *buffer_text(void) {
+  Line *line = &lines[current_line_index];
   static char text[MAXCHARS];
-
-  memcpy(text, buff, start_gap);
-  memcpy(text + start_gap, buff + end_gap, sizeof buff - end_gap);
+  memcpy(text, line->buff, line->start_gap);
+  memcpy(text + line->start_gap, line->buff + line->end_gap,
+         sizeof line->buff - line->end_gap);
   text[buffer_length()] = '\0';
   return text;
 }
 
-size_t buffer_length() { return start_gap + (sizeof buff - end_gap); }
+size_t buffer_length() {
+  Line *line = &lines[current_line_index];
+  return line->start_gap + (sizeof line->buff - line->end_gap);
+}
 
 void init_buffer() {
-  start_gap = strlen(buff);
-  end_gap = sizeof buff;
+  Line *line = &lines[current_line_index];
+  line->start_gap = strlen(line->buff);
+  line->end_gap = sizeof line->buff;
 }
 
 static void move_gap(size_t pos) {
-  while (start_gap > pos) {
-    --start_gap;
-    --end_gap;
-    buff[end_gap] = buff[start_gap];
+  Line *line = &lines[current_line_index];
+  while (line->start_gap > pos) {
+    --line->start_gap;
+    --line->end_gap;
+    line->buff[line->end_gap] = line->buff[line->start_gap];
   }
 
-  while (start_gap < pos) {
-    buff[start_gap] = buff[end_gap];
-    ++start_gap;
-    ++end_gap;
+  while (line->start_gap < pos) {
+    Line *line = &lines[current_line_index];
+    line->buff[line->start_gap] = line->buff[line->end_gap];
+    ++line->start_gap;
+    ++line->end_gap;
   }
 }
 
 bool insert_char(char c, size_t pos) {
+  Line *line = &lines[current_line_index];
   size_t len = buffer_length();
 
+  // pos == len is legal, means cursor is at end of text, but ..
+  // still need to leave room for null byte, so subtract 1 from max
   if (pos > len || len >= MAXCHARS - 1)
     return false;
 
   move_gap(pos);
-  buff[start_gap] = c;
-  ++start_gap;
+  line->buff[line->start_gap] = c;
+  ++line->start_gap;
   return true;
 }
 
 void delete_char(size_t pos) {
+  Line *line = &lines[current_line_index];
   if (pos == 0 || pos > buffer_length())
     return;
 
   move_gap(pos);
-  --start_gap;
+  --line->start_gap;
 }
 
-void DEPRECATED_insert_char(char c, size_t pos) {
-  size_t len = strlen(buff);
-  size_t capacity = sizeof(buff);
-
-  // check for room
-  if (pos > len || capacity - len < 2)
-    return;
-
-  // loop must account for \0
-  for (size_t i = len + 1; i > pos; --i) {
-    buff[i] = buff[i - 1];
-  }
-  buff[pos] = c;
-}
+void split_line() {}

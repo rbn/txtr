@@ -1,0 +1,62 @@
+[
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-std=c11",
+      "-D_POSIX_C_SOURCE=200809L",
+      "-fdiagnostics-color=always",
+      "-g",
+      "-O0",
+      "-I/usr/local/include",
+      "-o",
+      "txtr",
+      "main.c"
+    ],
+    "directory": "/home/nymanr/repos/txtr",
+    "file": "/home/nymanr/repos/txtr/main.c",
+    "output": "/home/nymanr/repos/txtr/txtr"
+  },
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-std=c11",
+      "-D_POSIX_C_SOURCE=200809L",
+      "-fdiagnostics-color=always",
+      "-g",
+      "-O0",
+      "-I/usr/local/include",
+      "-o",
+      "txtr",
+      "terminal.c"
+    ],
+    "directory": "/home/nymanr/repos/txtr",
+    "file": "/home/nymanr/repos/txtr/terminal.c",
+    "output": "/home/nymanr/repos/txtr/txtr"
+  },
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-std=c11",
+      "-D_POSIX_C_SOURCE=200809L",
+      "-fdiagnostics-color=always",
+      "-g",
+      "-O0",
+      "-I/usr/local/include",
+      "-o",
+      "txtr",
+      "buffer.c"
+    ],
+    "directory": "/home/nymanr/repos/txtr",
+    "file": "/home/nymanr/repos/txtr/buffer.c",
+    "output": "/home/nymanr/repos/txtr/txtr"
+  }
+]

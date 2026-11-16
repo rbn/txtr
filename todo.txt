@@ -6,6 +6,17 @@ observe it - would be good to do it though
 * only move cursor to the right as far as there is text
 * prime - control-f, tmux sessionizer ("writing my own neovim")
 
+assignment:
+
+If I were grading txtr, I’d give it one final milestone: split and join lines. You’ve already done the core systems work for this assignment: terminal input, modal editing, separating the buffer from the UI, and implementing and debugging a gap buffer.
+
+I’d call it finished when you can:
+- Press Enter in the middle of a line to split it, with the cursor at the start of the new line.
+- Use j and k to move between lines. When the destination is shorter, bring the cursor to a valid column.
+- Press Backspace at the start of a line to join it to the previous one, with the cursor at the join. If the result would exceed your fixed capacity, leave the text and cursor alone.
+For the final check, start with abc def, split just before d, then immediately Backspace. You should get abc def back with the cursor before d. Run it again with an empty line and at the document boundaries.
+
+A fixed number of lines that fit on screen is plenty. Once those cases pass, I’d accept the project. Saving a file would be optional extra credit.
 
 
 

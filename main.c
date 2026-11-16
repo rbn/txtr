@@ -9,11 +9,10 @@
 #include <string.h>
 #include <unistd.h>
 
-#define MAXWIDTH 20
-#define MAXHEIGHT 20
+#define MAXWIDTH 40
+#define MAXHEIGHT 40
 #define MINHEIGHT 2
 #define MINWIDTH 1
-#define MAXLINES 20
 #define START_ROW 2
 #define START_COL 1
 
@@ -29,7 +28,7 @@ Mode current_mode = MODE_NORMAL;
 void draw_header() {
   // \x1b[ ==> escape sequence
   printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
-  printf("\x1b[48;2;147;112;219m"); /* MediumPurple background */
+  printf("\x1b[48;2;147;112;219m"); /* background */
   printf("\x1b[2K");                /* Fill the header row */
   printf("\x1b[96m◆  ");            /* Cyan diamond */
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
@@ -43,16 +42,17 @@ void draw_statusbar() {
   printf("\x1b[96m◆  ");
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
   printf("\x1b[44m txtr \x1b[34;100m\uE0B0"
-         "\x1b[97m [unnamed] \x1b[90;44m\uE0B0");
-  printf("\x1b[97m  row %d  col %d  mode: %c  \x1b[90\n", curs_row, curs_col,
-         current_mode);
+         "\x1b[97m [unnamed] \x1b[90;48;2;0;0;245m\uE0B0");
+  printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m"
+         "  row %d  col %d  mode: %c  \x1b[34;100m\n",
+         curs_row, curs_col, current_mode);
 }
 
 void position_cursor(int row, int col) { printf("\x1b[%d;%dH", row, col); }
 
 void draw_viewport() {
   position_cursor(START_ROW, START_COL);
-  printf("\x1b[48;2;56;56;56m");    /* MediumPurple background */
+  printf("\x1b[48;2;56;56;56m");    /* background color */
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
   printf("%s\x1b[2m◆\x1b[0m", buffer_text());
   position_cursor(curs_row, curs_col);
@@ -117,6 +117,7 @@ void set_editor_mode(Mode mode) {
 void enter_interface() {
   fputs("\x1b[?1049h", stdout); /* Enter the alternate screen */
 }
+
 void exit_interface() {
   /* restore screen */
   printf("\x1b[?1049l");
@@ -161,21 +162,19 @@ int main(void) {
   int c, running = 1;
 
   while (running && (c = getchar()) != EOF) {
+    size_t pos = curs_col - 1;
 
     if (current_mode == MODE_INSERT) {
       if (c == '\x1b')
         set_editor_mode(MODE_NORMAL);
       else if (c == '\b' || c == '\x7f') { // local keyboard mapping issue
-        {
-          size_t pos = curs_col - 1;
-          delete_char(pos);
-          move_cursor_left(1);
-          update_screen();
-        }
+        delete_char(pos);
+        move_cursor_left(1);
+        update_screen();
+      } else if (c == '\n') {
+        split_line();
       } else if (c >= ' ' && c <= '~') {
-        size_t pos = curs_col - 1;
         if (insert_char(c, pos)) {
-
           move_cursor_right(1);
           update_screen();
         }
