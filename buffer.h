@@ -13,11 +13,12 @@ typedef struct {
 } Line;
 
 Line *insert_new_line_at(size_t line_no);
-bool insert_char(char c, size_t pos);
-void delete_char(size_t pos);
+bool insert_char(char c, size_t pos, size_t line_no);
+void delete_char(size_t pos, size_t line_no);
 const char *buffer_text(size_t line_index);
-size_t buffer_length();
+size_t buffer_length(size_t line_no);
 size_t buffer_line_count();
-size_t split_line(size_t pos);
+int split_line(size_t pos, size_t line_no);
+size_t buff_num_chars(size_t line_no);
 
 #endif
