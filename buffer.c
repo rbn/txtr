@@ -30,10 +30,6 @@ size_t buffer_length(size_t line_no) {
   Line *line = &lines[line_no];
   return line->start_gap + (sizeof line->chrs - line->end_gap);
 }
-size_t buff_num_chars(size_t line_no) {
-  Line *line = &lines[line_no];
-  return line->start_gap;
-}
 
 size_t buffer_line_count() { return line_count; }
 
@@ -44,10 +40,10 @@ Line *insert_new_line_at(size_t line_no) {
   lines[line_no] = (Line){"", 0, 20};
   line_count++;
 
-  Line *curr_line = &lines[line_no];
+  // Line *curr_line = &lines[line_no];
 
-  curr_line->start_gap = strlen(curr_line->chrs);
-  curr_line->end_gap = sizeof curr_line->chrs;
+  // curr_line->start_gap = strlen(curr_line->chrs);
+  // curr_line->end_gap = sizeof curr_line->chrs;
 
   return &lines[line_no];
 }
@@ -93,12 +89,11 @@ void delete_char(size_t pos, size_t line_no) {
 }
 
 int split_line(size_t pos, size_t line_no) {
-  Line *starting_line = &lines[line_no]; // line return issued from
-  size_t curr_line_len = buffer_length(line_no);
+  Line *starting_line = &lines[line_no];
+  size_t len = buffer_length(line_no);
 
   // guard
-  if (curr_line_len > MAXCHARS - 1 || line_count >= MAXLINES ||
-      pos > curr_line_len)
+  if (len > MAXCHARS - 1 || line_count >= MAXLINES || pos > len)
     return -1;
 
   // make sure gap is positioned
@@ -106,13 +101,11 @@ int split_line(size_t pos, size_t line_no) {
 
   // next line - insert moves current index to it
   Line *next_line = insert_new_line_at(line_no + 1);
-  lines[line_no] = (Line){"", 0, 20};
 
-  // size of right side
+  // copy right side down to next line
   size_t starting_len_right =
       sizeof starting_line->chrs - starting_line->end_gap;
 
-  // copy right side down to next line
   for (size_t i = 0; i < starting_len_right; i++) {
     next_line->chrs[i] = starting_line->chrs[starting_line->end_gap + i];
     starting_line->chrs[starting_line->end_gap + i] = '\0';
@@ -122,5 +115,5 @@ int split_line(size_t pos, size_t line_no) {
   next_line->start_gap = starting_len_right;
   next_line->end_gap = MAXCHARS - 1;
 
-  return line_no;
+  return line_no + 1;
 }

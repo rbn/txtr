@@ -5,6 +5,7 @@ observe it - would be good to do it though
 * which vars in main and otherwise should be static?
 * only move cursor to the right as far as there is text
 * prime - control-f, tmux sessionizer ("writing my own neovim")
+* standardize buff v buffer calls
 // ./txtr 2>| txtr.log
 // tail -F txtr.log
 
