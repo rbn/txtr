@@ -5,6 +5,7 @@
 #define BUFFER_H
 
 #define MAXCHARS 20
+#define MAXLINES 5
 
 typedef struct {
   char chrs[MAXCHARS];
@@ -20,5 +21,7 @@ size_t buffer_length(size_t line_no);
 size_t buffer_line_count();
 int split_line(size_t pos, size_t line_no);
 size_t buff_num_chars(size_t line_no);
+size_t buffer_start_gap(size_t line_no);
+size_t buffer_end_gap(size_t line_no);
 
 #endif

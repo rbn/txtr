@@ -6,10 +6,10 @@
 #include <string.h>
 #include <unistd.h>
 
-#define VIEWPORT_COLUMNS 20
-#define VIEWPORT_ROWS 20
-#define START_VIEWPORT_LINE 2
-#define START_VIEWPORT_OFFSET 1
+#define VIEWPORT_ROWS 19
+#define VIEWPORT_COLUMNS 19
+#define LINE_NUMBER_COLUMN 1
+#define TEXT_COLUMN 8
 
 typedef enum {
   MODE_NORMAL = 110, // 'n'
@@ -21,12 +21,11 @@ Mode current_mode;
 
 size_t translate_line_to_term(size_t line) { return line + 2; }
 
-size_t translate_offset_to_term(size_t offset) { return offset + 1; }
+size_t translate_offset_to_term(size_t offset) { return offset + TEXT_COLUMN; }
 
-size_t get_ui_cursor_line() { return cursor_line + 1; }
+size_t get_viewport_line(size_t line) { return line + 1; }
 
-size_t get_ui_cursor_offset() { return cursor_offset + 1; }
-
+size_t get_viewport_offset(size_t offset) { return offset + 1; }
 void set_cursor(size_t line, size_t offset) {
   cursor_line = line;
   cursor_offset = offset;
@@ -39,13 +38,34 @@ void set_term_cursor(size_t term_line, size_t term_offset) {
 void draw_header() {
   // \x1b[ ==> escape sequence
   printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
-  printf("\x1b[48;2;147;112;219m"); /* background */
+  printf("\x1b[48;2;56;56;56m");    /* background color */
   printf("\x1b[2K");                /* Fill the header row */
   printf("\x1b[96m◆  ");            /* Cyan diamond */
   printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
   printf("\x1b[1;3mtxtr  \x1b[0m"); /* Bold italic title, then reset */
 }
 
+void draw_viewport(void) {
+  size_t count = buffer_line_count();
+
+  for (size_t i = 0; i < VIEWPORT_ROWS; ++i) {
+    set_term_cursor(translate_line_to_term(i), LINE_NUMBER_COLUMN);
+
+    /* Clear the row using the default background. */
+    printf("\x1b[0m\x1b[48;2;0;0;245m\x1b[2K");
+    /* Seven-column blue gutter. Text starts at column 8. */
+    printf("\x1b[48;2;0;0;245m"
+           "\x1b[38;2;245;245;245m");
+    printf(" %3zu   ", get_viewport_line(i));
+
+    printf("\x1b[0m\x1b[38;2;245;245;245m");
+    printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m");
+    if (i < count)
+      printf("%s\x1b[2m0\x1b[0m", buffer_text(i));
+
+    printf("\x1b[0m");
+  }
+}
 void draw_statusbar() {
   printf("\x1b[0m\x1b[21;1H");
   printf("\x1b[48;2;0;0;245m");
@@ -57,24 +77,20 @@ void draw_statusbar() {
   printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m"
          "  line %zu  offset %zu  mode: %c  buff len: %zu "
          "line count: %zu\x1b[34;100m\n",
-         get_ui_cursor_line(), get_ui_cursor_offset(), current_mode,
-         buffer_length(cursor_line), buffer_line_count());
-}
+         get_viewport_line(cursor_line), get_viewport_offset(cursor_offset),
+         current_mode, buffer_length(cursor_line), buffer_line_count());
+  printf("\x1b[22;1H"
+         "\x1b[48;2;0;0;245m"
+         "\x1b[38;2;245;245;245m"
+         "\x1b[2K");
 
-void draw_viewport() {
-  set_term_cursor(START_VIEWPORT_LINE, START_VIEWPORT_OFFSET);
-  printf("\x1b[48;2;56;56;56m");    /* background color */
-  printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
-
-  size_t i = 0;
-  while (i < buffer_line_count()) {
-    printf("%s\x1b[2m0\x1b[0m", buffer_text(i++));
-    set_term_cursor(START_VIEWPORT_LINE + i, START_VIEWPORT_OFFSET);
-  }
+  printf("start gap %zu  end gap %zu cursor_line %zu cursor_offset %zu"
+         "\x1b[0m",
+         buffer_start_gap(cursor_line), buffer_end_gap(cursor_line),
+         cursor_line, cursor_offset);
 }
 
 void draw_screen() {
-
   if (cursor_line > VIEWPORT_ROWS || cursor_offset > VIEWPORT_COLUMNS)
     return;
 
@@ -87,31 +103,28 @@ void draw_screen() {
 }
 
 void move_cursor_left() {
-  if (cursor_offset < 1)
-    return;
-
-  cursor_offset -= 1;
+  if (cursor_offset > 0 && cursor_offset <= buffer_length(cursor_line))
+    cursor_offset--;
 }
 
 void move_cursor_right() {
-  size_t len = buffer_length(cursor_line);
-  if (cursor_offset + 1 < VIEWPORT_COLUMNS && cursor_offset <= len + 1)
-    cursor_offset += 1;
+  if (cursor_offset < VIEWPORT_COLUMNS &&
+      cursor_offset < buffer_length(cursor_line))
+    cursor_offset++;
 }
 void move_cursor_up() {
-  cursor_line = cursor_line >= 1 ? cursor_line - 1 : cursor_line;
+  if (cursor_line > 0 && cursor_offset <= buffer_length(cursor_line - 1))
+    cursor_line--;
 }
 
 void move_cursor_down() {
-  if (cursor_line >= buffer_line_count())
-    return;
-  cursor_line =
-      cursor_line + 1 <= VIEWPORT_ROWS ? cursor_line + 1 : cursor_line;
+  if (cursor_line < MAXLINES && cursor_line < VIEWPORT_COLUMNS &&
+      cursor_line < buffer_line_count() - 1 &&
+      cursor_offset <= buffer_length(cursor_line + 1))
+    cursor_line++;
 }
-void move_cursor(char dir) {
-  if (!places)
-    return;
 
+void move_cursor(char dir) {
   if (dir == 'l')
     move_cursor_right();
   if (dir == 'h')
@@ -168,8 +181,8 @@ int startup() {
   create_window();
   insert_new_line_at(0);
   set_cursor(0, 0);
-  set_term_cursor(translate_line_to_term(cursor_offset),
-                  translate_offset_to_term(cursor_line));
+  set_term_cursor(translate_line_to_term(cursor_line),
+                  translate_offset_to_term(cursor_offset));
   draw_screen();
   return EXIT_SUCCESS;
 }
