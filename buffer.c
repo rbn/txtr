@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static Line lines[MAXLINES];
@@ -35,7 +36,7 @@ Line *insert_new_line_at(size_t line_no) {
   if (line_count > MAXLINES)
     return NULL;
 
-  lines[line_no] = (Line){"", 0, 20};
+  lines[line_no] = (Line){"", 0, MAXCHARS};
   line_count++;
 
   // Line *curr_line = &lines[line_no];
@@ -46,6 +47,7 @@ Line *insert_new_line_at(size_t line_no) {
   return &lines[line_no];
 }
 
+char *buffer_chrs(size_t line_no) { return lines[line_no].chrs; }
 size_t buffer_start_gap(size_t line_no) { return lines[line_no].start_gap; }
 size_t buffer_end_gap(size_t line_no) { return lines[line_no].end_gap; }
 
@@ -70,7 +72,6 @@ bool insert_char(char c, size_t pos, size_t line_no) {
   size_t len = buffer_length(line_no);
 
   // pos == len is legal, means cursor is at end of text, but ..
-  // still need to leave room for null byte, so subtract 1 from max
   if (pos > len || len >= MAXCHARS - 1)
     return false;
 
@@ -80,13 +81,15 @@ bool insert_char(char c, size_t pos, size_t line_no) {
   return true;
 }
 
-void delete_char(size_t pos, size_t line_no) {
+int delete_char(size_t pos, size_t line_no) {
   Line *curr_line = &lines[line_no];
-  if (pos == 0 || pos > buffer_length(line_no))
-    return;
+  if (pos < 1 || pos > buffer_length(line_no))
+    return EXIT_FAILURE;
 
+  curr_line->chrs[pos - 1] = '\0'; // delete char behind cursor
   move_gap(pos, line_no);
   --curr_line->start_gap;
+  return EXIT_SUCCESS;
 }
 
 int split_line(size_t pos, size_t line_no) {
@@ -94,7 +97,7 @@ int split_line(size_t pos, size_t line_no) {
   size_t len = buffer_length(line_no);
 
   // guard
-  if (len > MAXCHARS - 1 || line_count >= MAXLINES || pos > len)
+  if (len > MAXCHARS || line_count >= MAXLINES || pos > len)
     return -1;
 
   // make sure gap is positioned

@@ -15,7 +15,7 @@ typedef struct {
 
 Line *insert_new_line_at(size_t line_no);
 bool insert_char(char c, size_t pos, size_t line_no);
-void delete_char(size_t pos, size_t line_no);
+int delete_char(size_t pos, size_t line_no);
 const char *buffer_text(size_t line_index);
 size_t buffer_length(size_t line_no);
 size_t buffer_line_count();
@@ -23,5 +23,7 @@ int split_line(size_t pos, size_t line_no);
 size_t buff_num_chars(size_t line_no);
 size_t buffer_start_gap(size_t line_no);
 size_t buffer_end_gap(size_t line_no);
+char *buffer_chrs(size_t line_no);
+size_t buffer_text_length(size_t line_no);
 
 #endif

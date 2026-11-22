@@ -45,7 +45,7 @@ void draw_header() {
   printf("\x1b[1;3mtxtr  \x1b[0m"); /* Bold italic title, then reset */
 }
 
-void draw_viewport(void) {
+void draw_viewport() {
   size_t count = buffer_line_count();
 
   for (size_t i = 0; i < VIEWPORT_ROWS; ++i) {
@@ -61,7 +61,7 @@ void draw_viewport(void) {
     printf("\x1b[0m\x1b[38;2;245;245;245m");
     printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m");
     if (i < count)
-      printf("%s\x1b[2m0\x1b[0m", buffer_text(i));
+      printf("%s0\x1b[0m", buffer_text(i));
 
     printf("\x1b[0m");
   }
@@ -84,10 +84,65 @@ void draw_statusbar() {
          "\x1b[38;2;245;245;245m"
          "\x1b[2K");
 
-  printf("start gap %zu  end gap %zu cursor_line %zu cursor_offset %zu"
-         "\x1b[0m",
+  printf("start gap %zu  end gap %zu cursor_line %zu cursor_offset %zu \x1b[0m",
          buffer_start_gap(cursor_line), buffer_end_gap(cursor_line),
          cursor_line, cursor_offset);
+}
+
+void draw_arrays() {
+  printf("\x1b[23;1H"
+         "\x1b[48;2;0;0;245m"
+         "\x1b[38;2;245;245;245m"
+         "\x1b[2K");
+
+  size_t i = 0;
+  size_t j = 0;
+
+  while (i < buffer_line_count()) {
+    char *buff = buffer_chrs(i);
+    while (j < MAXCHARS) {
+      if (j < buffer_start_gap(i))
+        printf(" %c ", buff[j]);
+      else if (j >= buffer_start_gap(i) && j < buffer_end_gap(i))
+        printf(" . ");
+      else if (j >= buffer_start_gap(i))
+        printf(" %c ", buff[j]);
+      j++;
+    }
+    i++;
+  }
+  printf("MAX");
+  printf("\x1b[0m");
+
+  // while (i < buffer_line_count()) {
+  //   char *aline = buffer_chrs(i++);
+  //   while (j < buffer_length(i)) {
+  //     printf(" %c ", aline[j++]);
+  //   }
+  //   printf("\x1b[0m");
+  // }
+
+  printf("\x1b[24;1H"
+         "\x1b[48;2;0;0;245m"
+         "\x1b[38;2;245;245;245m"
+         "\x1b[2K");
+
+  i = 0;
+  j = 0;
+  while (i < buffer_line_count()) {
+    while (j < MAXCHARS) {
+      if (j == buffer_start_gap(i))
+        printf("%03zu", buffer_start_gap(i));
+      else if (j == buffer_end_gap(i))
+        printf("%03zu", buffer_end_gap(i));
+      else
+        printf(" . ");
+      j++;
+    }
+    i++;
+  }
+  printf("020");
+  printf("\x1b[0m");
 }
 
 void draw_screen() {
@@ -95,8 +150,9 @@ void draw_screen() {
     return;
 
   draw_header();
-  draw_statusbar();
   draw_viewport();
+  draw_statusbar();
+  draw_arrays();
   set_term_cursor(translate_line_to_term(cursor_line),
                   translate_offset_to_term(cursor_offset));
   fflush(stdout);
@@ -108,8 +164,7 @@ void move_cursor_left() {
 }
 
 void move_cursor_right() {
-  if (cursor_offset < VIEWPORT_COLUMNS &&
-      cursor_offset < buffer_length(cursor_line))
+  if (cursor_offset < MAXCHARS && cursor_offset < buffer_length(cursor_line))
     cursor_offset++;
 }
 void move_cursor_up() {
@@ -118,9 +173,9 @@ void move_cursor_up() {
 }
 
 void move_cursor_down() {
-  if (cursor_line < MAXLINES && cursor_line < VIEWPORT_COLUMNS &&
+  if (cursor_line < MAXLINES && cursor_offset < VIEWPORT_COLUMNS &&
       cursor_line < buffer_line_count() - 1 &&
-      cursor_offset <= buffer_length(cursor_line + 1))
+      cursor_offset <= buffer_length(cursor_line + 1) + 1)
     cursor_line++;
 }
 
@@ -210,9 +265,10 @@ int main(void) {
       if (c == '\x1b') {
         set_editor_mode(MODE_NORMAL);
       } else if (c == '\b' || c == '\x7f') { // local keyboard mapping issue
-        delete_char(cursor_offset, cursor_line);
-        move_cursor_left();
-        draw_screen();
+        if (delete_char(cursor_offset, cursor_line) == EXIT_SUCCESS) {
+          cursor_offset--; // delete operation ensures successful move
+          draw_screen();
+        }
       } else if (c == '\n') {
         int next_row_index = split_line(cursor_offset, cursor_line);
         if (next_row_index >= 0) {
@@ -227,7 +283,6 @@ int main(void) {
       }
       continue;
     }
-
     switch (c) {
     case 'q':
       running = 0;
@@ -244,6 +299,7 @@ int main(void) {
       break;
     }
   }
+
   if (teardown() != EXIT_SUCCESS)
     return EXIT_FAILURE;
   return EXIT_SUCCESS;
