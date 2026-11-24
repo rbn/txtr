@@ -61,7 +61,7 @@ void draw_viewport() {
     printf("\x1b[0m\x1b[38;2;245;245;245m");
     printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m");
     if (i < count)
-      printf("%s0\x1b[0m", buffer_text(i));
+      printf("%s\x1b[0m", buffer_text(i));
 
     printf("\x1b[0m");
   }
@@ -71,7 +71,7 @@ void draw_statusbar() {
   printf("\x1b[48;2;0;0;245m");
   printf("\x1b[2K");
   printf("\x1b[96m◆  ");
-  printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
+  printf("\x1b[38;2;245;245;245m");
   printf("\x1b[44m txtr \x1b[34;100m\uE0B0"
          "\x1b[97m [unnamed] \x1b[90;48;2;0;0;245m\uE0B0");
   printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m"
@@ -90,15 +90,18 @@ void draw_statusbar() {
 }
 
 void draw_arrays() {
-  printf("\x1b[23;1H"
-         "\x1b[48;2;0;0;245m"
-         "\x1b[38;2;245;245;245m"
-         "\x1b[2K");
 
   size_t i = 0;
-  size_t j = 0;
-
+  size_t counter = 0;
+  size_t arr_row = 23;
   while (i < buffer_line_count()) {
+    printf("\x1b[%zu;1H"
+           "\x1b[48;2;0;0;245m"
+           "\x1b[38;2;245;245;245m"
+           "\x1b[2K",
+           arr_row + counter++);
+
+    size_t j = 0;
     char *buff = buffer_chrs(i);
     while (j < MAXCHARS) {
       if (j < buffer_start_gap(i))
@@ -109,29 +112,19 @@ void draw_arrays() {
         printf(" %c ", buff[j]);
       j++;
     }
-    i++;
-  }
-  printf("MAX");
-  printf("\x1b[0m");
+    printf("\x1b[0m");
 
-  // while (i < buffer_line_count()) {
-  //   char *aline = buffer_chrs(i++);
-  //   while (j < buffer_length(i)) {
-  //     printf(" %c ", aline[j++]);
-  //   }
-  //   printf("\x1b[0m");
-  // }
+    printf("\x1b[%zu;1H"
+           "\x1b[48;2;0;0;245m"
+           "\x1b[38;2;245;245;245m"
+           "\x1b[2K",
+           arr_row + counter++);
 
-  printf("\x1b[24;1H"
-         "\x1b[48;2;0;0;245m"
-         "\x1b[38;2;245;245;245m"
-         "\x1b[2K");
-
-  i = 0;
-  j = 0;
-  while (i < buffer_line_count()) {
+    j = 0;
     while (j < MAXCHARS) {
-      if (j == buffer_start_gap(i))
+      if (j == cursor_offset && i == cursor_line)
+        printf("(c)");
+      else if (j == buffer_start_gap(i))
         printf("%03zu", buffer_start_gap(i));
       else if (j == buffer_end_gap(i))
         printf("%03zu", buffer_end_gap(i));
@@ -140,9 +133,8 @@ void draw_arrays() {
       j++;
     }
     i++;
+    printf("\x1b[0m");
   }
-  printf("020");
-  printf("\x1b[0m");
 }
 
 void draw_screen() {
@@ -168,15 +160,38 @@ void move_cursor_right() {
     cursor_offset++;
 }
 void move_cursor_up() {
-  if (cursor_line > 0 && cursor_offset <= buffer_length(cursor_line - 1))
-    cursor_line--;
+  if (cursor_line < 1)
+    return;
+
+  if (cursor_offset > buffer_length(cursor_line - 1)) {
+    cursor_offset = buffer_length(cursor_line - 1);
+  }
+
+  cursor_line--;
 }
 
 void move_cursor_down() {
-  if (cursor_line < MAXLINES && cursor_offset < VIEWPORT_COLUMNS &&
-      cursor_line < buffer_line_count() - 1 &&
-      cursor_offset <= buffer_length(cursor_line + 1) + 1)
-    cursor_line++;
+  // if (cursor_line < MAXLINES && cursor_line < buffer_line_count() &&
+  //     cursor_offset < VIEWPORT_COLUMNS &&
+  //     cursor_line < buffer_line_count() - 1 &&
+  //     cursor_offset <= buffer_length(cursor_line + 1))
+  //   cursor_line++;
+
+  if (cursor_line >= MAXLINES)
+    return;
+
+  if (cursor_line >= buffer_line_count() - 1)
+    return;
+
+  if (buffer_length(cursor_line + 1) < 1)
+    return;
+
+  if (cursor_offset > buffer_length(cursor_line + 1) &&
+      buffer_length(cursor_line + 1) > 0) {
+    cursor_offset = buffer_length(cursor_line + 1);
+  }
+
+  cursor_line++;
 }
 
 void move_cursor(char dir) {
@@ -266,14 +281,16 @@ int main(void) {
         set_editor_mode(MODE_NORMAL);
       } else if (c == '\b' || c == '\x7f') { // local keyboard mapping issue
         if (delete_char(cursor_offset, cursor_line) == EXIT_SUCCESS) {
-          cursor_offset--; // delete operation ensures successful move
+          cursor_offset--;
           draw_screen();
         }
       } else if (c == '\n') {
-        int next_row_index = split_line(cursor_offset, cursor_line);
-        if (next_row_index >= 0) {
-          move_cursor_xy(next_row_index, 0);
+        int next_line_no = split_line(cursor_offset, cursor_line);
+        if (next_line_no >= 0) {
+          move_cursor_xy(next_line_no, 0);
           draw_screen();
+        } else if (c == 'p') {
+          buffer_move_gap_erase_this(cursor_offset, cursor_line);
         }
       } else if (c >= ' ' && c <= '~') {
         if (insert_char(c, cursor_offset, cursor_line)) {
@@ -283,6 +300,7 @@ int main(void) {
       }
       continue;
     }
+
     switch (c) {
     case 'q':
       running = 0;

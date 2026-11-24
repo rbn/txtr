@@ -39,11 +39,6 @@ Line *insert_new_line_at(size_t line_no) {
   lines[line_no] = (Line){"", 0, MAXCHARS};
   line_count++;
 
-  // Line *curr_line = &lines[line_no];
-
-  // curr_line->start_gap = strlen(curr_line->chrs);
-  // curr_line->end_gap = sizeof curr_line->chrs;
-
   return &lines[line_no];
 }
 
@@ -67,6 +62,10 @@ static void move_gap(size_t pos, size_t line_no) {
   }
 }
 
+void buffer_move_gap_erase_this(size_t pos, size_t line_no) {
+  move_gap(pos, line_no);
+}
+
 bool insert_char(char c, size_t pos, size_t line_no) {
   Line *line = &lines[line_no];
   size_t len = buffer_length(line_no);
@@ -82,18 +81,17 @@ bool insert_char(char c, size_t pos, size_t line_no) {
 }
 
 int delete_char(size_t pos, size_t line_no) {
-  Line *curr_line = &lines[line_no];
+  Line *line = &lines[line_no];
   if (pos < 1 || pos > buffer_length(line_no))
     return EXIT_FAILURE;
 
-  curr_line->chrs[pos - 1] = '\0'; // delete char behind cursor
   move_gap(pos, line_no);
-  --curr_line->start_gap;
+  --line->start_gap;
   return EXIT_SUCCESS;
 }
 
 int split_line(size_t pos, size_t line_no) {
-  Line *start_line = &lines[line_no];
+  Line *line = &lines[line_no];
   size_t len = buffer_length(line_no);
 
   // guard
@@ -103,19 +101,17 @@ int split_line(size_t pos, size_t line_no) {
   // make sure gap is positioned
   move_gap(pos, line_no);
 
-  // next line - insert moves current index to it
-  size_t next_line_no = line_no + 1;
-  Line *next_line = insert_new_line_at(next_line_no);
+  Line *line2 = insert_new_line_at(line_no + 1);
 
   // copy right side down to next line
-  size_t starting_len_right = buffer_length(line_no) - pos;
+  size_t len_right = sizeof line->chrs - line->end_gap;
+  size_t starting_end_gap = line->end_gap;
 
-  for (size_t i = 0; i < starting_len_right; i++) {
-    next_line->chrs[i] = start_line->chrs[start_line->end_gap + i];
-    start_line->chrs[start_line->end_gap + i] = '\0';
+  for (size_t i = 0; i < len_right; i++) {
+    line2->chrs[i] = line->chrs[starting_end_gap + i];
+    ++line2->start_gap;
+    ++line->end_gap;
   }
 
-  move_gap(0, next_line_no);
-
-  return next_line_no;
+  return line_no + 1;
 }

@@ -25,5 +25,6 @@ size_t buffer_start_gap(size_t line_no);
 size_t buffer_end_gap(size_t line_no);
 char *buffer_chrs(size_t line_no);
 size_t buffer_text_length(size_t line_no);
+void buffer_move_gap_erase_this(size_t pos, size_t line_no);
 
 #endif
