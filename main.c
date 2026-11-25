@@ -36,7 +36,6 @@ void set_term_cursor(size_t term_line, size_t term_offset) {
 }
 
 void draw_header() {
-  // \x1b[ ==> escape sequence
   printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
   printf("\x1b[48;2;56;56;56m");    /* background color */
   printf("\x1b[2K");                /* Fill the header row */
@@ -102,7 +101,7 @@ void draw_arrays() {
            arr_row + counter++);
 
     size_t j = 0;
-    char *buff = buffer_chrs(i);
+    const char *buff = buffer_chrs(i);
     while (j < MAXCHARS) {
       if (j < buffer_start_gap(i))
         printf(" %c ", buff[j]);
@@ -171,26 +170,13 @@ void move_cursor_up() {
 }
 
 void move_cursor_down() {
-  // if (cursor_line < MAXLINES && cursor_line < buffer_line_count() &&
-  //     cursor_offset < VIEWPORT_COLUMNS &&
-  //     cursor_line < buffer_line_count() - 1 &&
-  //     cursor_offset <= buffer_length(cursor_line + 1))
-  //   cursor_line++;
-
-  if (cursor_line >= MAXLINES)
-    return;
-
-  if (cursor_line >= buffer_line_count() - 1)
+  if (cursor_line >= MAXLINES - 1)
     return;
 
   if (buffer_length(cursor_line + 1) < 1)
-    return;
-
-  if (cursor_offset > buffer_length(cursor_line + 1) &&
-      buffer_length(cursor_line + 1) > 0) {
+    cursor_offset = 0;
+  else if (cursor_offset > buffer_length(cursor_line + 1))
     cursor_offset = buffer_length(cursor_line + 1);
-  }
-
   cursor_line++;
 }
 
@@ -249,7 +235,11 @@ int startup() {
 
   current_mode = MODE_NORMAL;
   create_window();
-  insert_new_line_at(0);
+
+  int i = 0;
+  while (i < MAXLINES) {
+    insert_new_line_at(i++);
+  }
   set_cursor(0, 0);
   set_term_cursor(translate_line_to_term(cursor_line),
                   translate_offset_to_term(cursor_offset));
@@ -289,8 +279,6 @@ int main(void) {
         if (next_line_no >= 0) {
           move_cursor_xy(next_line_no, 0);
           draw_screen();
-        } else if (c == 'p') {
-          buffer_move_gap_erase_this(cursor_offset, cursor_line);
         }
       } else if (c >= ' ' && c <= '~') {
         if (insert_char(c, cursor_offset, cursor_line)) {
