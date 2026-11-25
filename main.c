@@ -7,7 +7,6 @@
 #include <unistd.h>
 
 #define VIEWPORT_ROWS 19
-#define VIEWPORT_COLUMNS 19
 #define LINE_NUMBER_COLUMN 1
 #define TEXT_COLUMN 8
 
@@ -137,7 +136,8 @@ void draw_arrays() {
 }
 
 void draw_screen() {
-  if (cursor_line > VIEWPORT_ROWS || cursor_offset > VIEWPORT_COLUMNS)
+  if (cursor_line >= buffer_line_count() ||
+      cursor_offset > buffer_length(cursor_line))
     return;
 
   draw_header();
@@ -149,35 +149,39 @@ void draw_screen() {
   fflush(stdout);
 }
 
-void move_cursor_left() {
-  if (cursor_offset > 0 && cursor_offset <= buffer_length(cursor_line))
+void move_cursor_left(void) {
+  if (cursor_offset > 0)
     cursor_offset--;
 }
 
-void move_cursor_right() {
-  if (cursor_offset < MAXCHARS && cursor_offset < buffer_length(cursor_line))
+void move_cursor_right(void) {
+  if (cursor_offset < MAXCHARS)
     cursor_offset++;
 }
-void move_cursor_up() {
-  if (cursor_line < 1)
+void move_cursor_up(void) {
+  if (cursor_line == 0)
     return;
-
-  if (cursor_offset > buffer_length(cursor_line - 1)) {
-    cursor_offset = buffer_length(cursor_line - 1);
-  }
-
   cursor_line--;
+
+  // remember that cursor line has been decremented,
+  // so we are now on the previous line
+  size_t len = buffer_length(cursor_line);
+  if (cursor_offset > len) {
+    cursor_offset = len;
+  }
 }
 
-void move_cursor_down() {
-  if (cursor_line >= MAXLINES - 1)
+void move_cursor_down(void) {
+  size_t count = buffer_line_count();
+  if (cursor_line + 1 >= count)
     return;
-
-  if (buffer_length(cursor_line + 1) < 1)
-    cursor_offset = 0;
-  else if (cursor_offset > buffer_length(cursor_line + 1))
-    cursor_offset = buffer_length(cursor_line + 1);
   cursor_line++;
+
+  // once again we have moved cursor line, so
+  // these checks apply to the next line down
+  size_t len = buffer_length(cursor_line);
+  if (cursor_offset > len)
+    cursor_offset = len;
 }
 
 void move_cursor(char dir) {
@@ -192,13 +196,12 @@ void move_cursor(char dir) {
   draw_screen();
 }
 
-void move_cursor_xy(int line, int offset) {
-  if (line > VIEWPORT_ROWS || line < 0 || offset > VIEWPORT_COLUMNS ||
-      offset < 0)
+void move_cursor_xy(size_t line, size_t offset) {
+  if (line >= buffer_line_count())
     return;
-
-  cursor_line = line;
-  cursor_offset = offset;
+  if (offset > buffer_length(line))
+    return;
+  set_cursor(line, offset);
 }
 
 void set_editor_mode(Mode mode) {
@@ -235,11 +238,7 @@ int startup() {
 
   current_mode = MODE_NORMAL;
   create_window();
-
-  int i = 0;
-  while (i < MAXLINES) {
-    insert_new_line_at(i++);
-  }
+  insert_new_line_at(0);
   set_cursor(0, 0);
   set_term_cursor(translate_line_to_term(cursor_line),
                   translate_offset_to_term(cursor_offset));
@@ -292,6 +291,19 @@ int main(void) {
     switch (c) {
     case 'q':
       running = 0;
+      break;
+    case 'd':
+      if (delete_line(cursor_line)) {
+        size_t count = buffer_line_count();
+        if (cursor_line >= count)
+          cursor_line = count - 1;
+
+        size_t len = buffer_length(cursor_line);
+        if (cursor_offset > len)
+          cursor_offset = len;
+
+        draw_screen();
+      };
       break;
     case 'l':
     case 'h':

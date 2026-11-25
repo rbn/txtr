@@ -96,27 +96,48 @@ int delete_char(size_t pos, size_t line_no) {
 }
 
 int split_line(size_t pos, size_t line_no) {
-  Line *line = &lines[line_no];
-  size_t len = buffer_length(line_no);
-
-  // guard
-  if (len > MAXCHARS || line_count >= MAXLINES || pos > len)
+  if (!valid_line(line_no) || line_count >= MAXLINES ||
+      pos > buffer_length(line_no))
     return -1;
 
-  // make sure gap is positioned
   move_gap(pos, line_no);
+  Line *line = &lines[line_no];
+  size_t right_len = MAXCHARS - line->end_gap;
 
-  Line *line2 = insert_new_line_at(line_no + 1);
+  Line *next = insert_new_line_at(line_no + 1);
+  if (next == NULL)
+    return -1;
 
-  // copy right side down to next line
-  size_t len_right = sizeof line->chrs - line->end_gap;
-  size_t starting_end_gap = line->end_gap;
+  memcpy(next->chrs, line->chrs + line->end_gap, right_len);
+  next->start_gap = right_len;
+  line->end_gap = MAXCHARS;
+  return (int)(line_no + 1);
+}
 
-  for (size_t i = 0; i < len_right; i++) {
-    line2->chrs[i] = line->chrs[starting_end_gap + i];
-    ++line2->start_gap;
-    ++line->end_gap;
+// 0: abc
+// 1: def
+// 2: ghi
+// lc = 3
+
+bool delete_line(size_t line_no) {
+  if (!valid_line(line_no))
+    return false;
+
+  if (line_count == 1) {
+    lines[0] = (Line){.start_gap = 0, .end_gap = MAXCHARS};
+    return true;
   }
 
-  return line_no + 1;
+  for (size_t i = line_no; i + 1 < line_count; i++)
+    lines[i] = lines[i + 1];
+
+  line_count--;
+  lines[line_count] = (Line){.end_gap = MAXCHARS};
+
+  return true;
+}
+
+bool join_line(size_t line_no) {
+  (void)line_no;
+  return true;
 }
