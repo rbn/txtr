@@ -15,10 +15,10 @@ static size_t line_count = 0;
 static bool valid_line(size_t line_no) { return line_no < line_count; }
 
 const char *buffer_text(size_t line_no) {
-  static char text[MAXCHARS];
   if (!valid_line(line_no))
     return NULL;
 
+  static char text[MAXCHARS];
   const Line *line = &lines[line_no];
   size_t right_len = MAXCHARS - line->end_gap;
   memcpy(text, line->chrs, line->start_gap);
@@ -138,6 +138,23 @@ bool delete_line(size_t line_no) {
 }
 
 bool join_line(size_t line_no) {
-  (void)line_no;
+  if (!valid_line(line_no))
+    return false;
+
+  if (!valid_line(line_no + 1))
+    return false;
+
+  size_t len = buffer_length(line_no);
+  size_t len_next = buffer_length(line_no + 1);
+
+  if (len + len_next >= MAXCHARS)
+    return false;
+
+  Line *line = &lines[line_no];
+  memcpy(line->chrs, buffer_text(line_no), len);
+  memcpy(line->chrs + len, buffer_text(line_no + 1), len_next);
+  line->start_gap = len + len_next;
+  line->end_gap = MAXCHARS;
+  delete_line(line_no + 1);
   return true;
 }
