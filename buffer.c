@@ -158,3 +158,52 @@ bool join_line(size_t line_no) {
   delete_line(line_no + 1);
   return true;
 }
+
+bool buffer_save(const char *path) {
+  if (path == NULL || line_count == 0)
+    return false;
+
+  FILE *file = fopen(path, "wb");
+  if (file == NULL)
+    return false;
+
+  bool ok = true;
+  for (size_t i = 0; i < line_count && ok; i++) {
+    const Line *line = &lines[i];
+    size_t left = line->start_gap;
+    size_t right = MAXCHARS - line->end_gap;
+    if (fwrite(line->chrs, 1, left, file) != left ||
+        fwrite(line->chrs + line->end_gap, 1, right, file) != right) {
+      ok = false;
+      break;
+    }
+    if (i + 1 < line_count && fputc('\n', file) == EOF)
+      ok = false;
+  }
+
+  if (fclose(file) == EOF)
+    ok = false;
+  return ok;
+}
+
+bool buffer_load(const char *path) {
+  FILE *file = fopen(path, "rb");
+  if (file == NULL) {
+    perror(path);
+    return false;
+  }
+
+  Line pending[MAXLINES] = {0};
+  size_t count = 1;
+
+  pending[0].end_gap = MAXCHARS;
+
+  bool ok = true;
+  int c;
+
+  while ((c = fgetc(file)) != EOF) {
+    // TODO: implement
+  }
+  fclose(file);
+  return false;
+}

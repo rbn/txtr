@@ -27,5 +27,7 @@ const char *buffer_chrs(size_t line_no);
 size_t buffer_text_length(size_t line_no);
 bool delete_line(size_t line_no);
 bool join_line(size_t line_no);
+bool buffer_save(const char *path);
+bool buffer_load(const char *path);
 
 #endif

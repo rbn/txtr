@@ -331,6 +331,12 @@ int main(void) {
         draw_screen();
       }
       break;
+    case 'S':
+      if (!buffer_save("txtr-output.txt"))
+        fprintf(stderr, "Save failed\n");
+      else
+        fprintf(stderr, "saved txtr-output.txt\n");
+      break;
     case 'l':
     case 'h':
     case 'j':
