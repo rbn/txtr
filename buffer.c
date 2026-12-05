@@ -8,10 +8,6 @@
 static Line lines[MAXLINES];
 static size_t line_count = 0;
 
-// static char buff[MAXCHARS];
-// static size_t start_gap;
-// static size_t end_gap;
-
 static bool valid_line(size_t line_no) { return line_no < line_count; }
 
 const char *buffer_text(size_t line_no) {
@@ -177,7 +173,7 @@ bool buffer_save(const char *path) {
       ok = false;
       break;
     }
-    if (i + 1 < line_count && fputc('\n', file) == EOF)
+    if (fputc('\n', file) == EOF)
       ok = false;
   }
 
@@ -202,8 +198,40 @@ bool buffer_load(const char *path) {
   int c;
 
   while ((c = fgetc(file)) != EOF) {
-    // TODO: implement
+    if (c == '\n') {
+      if (count == MAXLINES) {
+        if ((c = fgetc(file) == EOF))
+          // accept a file with a new line at the end
+          break;
+        else {
+
+          ok = false;
+          break;
+        }
+      }
+      pending[count].end_gap = MAXCHARS;
+      ++count;
+    } else {
+      Line *line = &pending[count - 1];
+      if (c < ' ' || c > '~' || line->start_gap >= MAXCHARS - 1) {
+        ok = false;
+        break;
+      }
+      line->chrs[line->start_gap] = (char)c;
+      ++line->start_gap;
+    }
   }
-  fclose(file);
-  return false;
+
+  if (ferror(file))
+    ok = false;
+
+  if (fclose(file) == EOF)
+    ok = false;
+
+  if (!ok)
+    return false;
+
+  memcpy(lines, pending, sizeof lines);
+  line_count = count;
+  return true;
 }

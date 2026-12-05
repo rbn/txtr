@@ -7,7 +7,7 @@
 struct termios original;
 struct termios modified;
 
-int set_terminal() {
+int set_terminal(void) {
 
   /* terminal settings - save->copy->change->restore */
   if (tcgetattr(STDIN_FILENO, &original) == -1) {
@@ -16,7 +16,7 @@ int set_terminal() {
   }
 
   modified = original;
-  modified.c_lflag &= ~(ICANON | ECHO);
+  modified.c_lflag &= ~(ICANON | ECHO | ISIG);
   modified.c_cc[VMIN] = 1;
   modified.c_cc[VTIME] = 0;
 
@@ -28,7 +28,7 @@ int set_terminal() {
   return EXIT_SUCCESS;
 }
 
-int unset_terminal() {
+int unset_terminal(void) {
 
   /* restore term settings */
   if (tcsetattr(STDIN_FILENO, TCSANOW, &original) == -1) {

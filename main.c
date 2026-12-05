@@ -6,7 +6,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#define VIEWPORT_ROWS 19
+#define VIEWPORT_ROWS 5
+#define STATUS_BAR_ROWS 3
 #define LINE_NUMBER_COLUMN 1
 #define TEXT_COLUMN 8
 
@@ -16,7 +17,9 @@ typedef enum {
 } Mode;
 
 size_t cursor_line, cursor_offset; // origin: {0,0}
-Mode current_mode;
+static Mode current_mode;
+static const char *status_message = "";
+static const char *file_path = "[unnamed]";
 
 size_t translate_line_to_term(size_t line) { return line + 2; }
 
@@ -34,7 +37,7 @@ void set_term_cursor(size_t term_line, size_t term_offset) {
   printf("\x1b[%zu;%zuH", term_line, term_offset);
 }
 
-void draw_header() {
+void draw_header(void) {
   printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
   printf("\x1b[48;2;56;56;56m");    /* background color */
   printf("\x1b[2K");                /* Fill the header row */
@@ -43,7 +46,7 @@ void draw_header() {
   printf("\x1b[1;3mtxtr  \x1b[0m"); /* Bold italic title, then reset */
 }
 
-void draw_viewport() {
+void draw_viewport(void) {
   size_t count = buffer_line_count();
 
   for (size_t i = 0; i < VIEWPORT_ROWS; ++i) {
@@ -64,40 +67,50 @@ void draw_viewport() {
     printf("\x1b[0m");
   }
 }
-void draw_statusbar() {
-  printf("\x1b[0m\x1b[21;1H");
+void draw_statusbar(void) {
+  printf("\x1b[0m\x1b[%zu;1H", translate_line_to_term(VIEWPORT_ROWS));
   printf("\x1b[48;2;0;0;245m");
   printf("\x1b[2K");
   printf("\x1b[96m◆  ");
   printf("\x1b[38;2;245;245;245m");
   printf("\x1b[44m txtr \x1b[34;100m\uE0B0"
-         "\x1b[97m [unnamed] \x1b[90;48;2;0;0;245m\uE0B0");
+         "\x1b[97m %s \x1b[90;48;2;0;0;245m\uE0B0",
+         file_path);
   printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m"
          "  line %zu  offset %zu  mode: %c  buff len: %zu "
          "line count: %zu\x1b[34;100m\n",
          get_viewport_line(cursor_line), get_viewport_offset(cursor_offset),
          current_mode, buffer_length(cursor_line), buffer_line_count());
-  printf("\x1b[22;1H"
+
+  printf("\x1b[%zu;1H"
          "\x1b[48;2;0;0;245m"
          "\x1b[38;2;245;245;245m"
-         "\x1b[2K");
+         "\x1b[2K",
+         translate_line_to_term(VIEWPORT_ROWS) + 1);
 
   printf("start gap %zu  end gap %zu cursor_line %zu cursor_offset %zu \x1b[0m",
          buffer_start_gap(cursor_line), buffer_end_gap(cursor_line),
          cursor_line, cursor_offset);
+
+  printf("\x1b[%zu;1H"
+         "\x1b[48;2;10;10;245m"
+         "\x1b[38;2;245;240;245m"
+         "\x1b[2K",
+         translate_line_to_term(VIEWPORT_ROWS) + 2);
+
+  printf("%s\n\x1b[0m", status_message);
 }
 
-void draw_arrays() {
+void draw_arrays(void) {
 
   size_t i = 0;
   size_t counter = 0;
-  size_t arr_row = 23;
   while (i < buffer_line_count()) {
     printf("\x1b[%zu;1H"
            "\x1b[48;2;0;0;245m"
            "\x1b[38;2;245;245;245m"
            "\x1b[2K",
-           arr_row + counter++);
+           translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS + counter++);
 
     size_t j = 0;
     const char *buff = buffer_chrs(i);
@@ -117,7 +130,7 @@ void draw_arrays() {
            "\x1b[48;2;0;0;245m"
            "\x1b[38;2;245;245;245m"
            "\x1b[2K",
-           arr_row + counter++);
+           translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS + counter++);
 
     j = 0;
     while (j <= MAXCHARS) {
@@ -145,7 +158,7 @@ void draw_arrays() {
   }
 }
 
-void draw_screen() {
+void draw_screen(void) {
   if (cursor_line >= buffer_line_count() ||
       cursor_offset > buffer_length(cursor_line))
     return;
@@ -225,24 +238,17 @@ void set_editor_mode(Mode mode) {
 }
 
 /* enter alternate screen */
-void create_window() {
+void create_window(void) {
   fputs("\x1b[?1049h", stdout); /* Enter the alternate screen */
 }
 
-void close_window() {
+void close_window(void) {
   /* restore screen */
   printf("\x1b[?1049l");
   fflush(stdout);
 }
 
-int startup() {
-  // during dev only - create log
-  if (freopen("txtr.log", "w", stderr) == NULL)
-    return EXIT_FAILURE;
-
-  // unbuffer stderr so it immed prints to file - for logging during dev
-  setvbuf(stderr, NULL, _IONBF, 0);
-
+int startup(void) {
   if (set_terminal() != EXIT_SUCCESS)
     return EXIT_FAILURE;
 
@@ -256,7 +262,7 @@ int startup() {
   return EXIT_SUCCESS;
 }
 
-int teardown() {
+int teardown(void) {
   if (unset_terminal() != EXIT_SUCCESS) {
     close_window();
     return EXIT_FAILURE;
@@ -275,6 +281,9 @@ int main(void) {
   int c, running = 1;
 
   while (running && (c = getchar()) != EOF) {
+    status_message = "";
+    if (c == '\x03')
+      break;
     if (current_mode == MODE_INSERT) {
       if (c == '\x1b') {
         set_editor_mode(MODE_NORMAL);
@@ -322,20 +331,37 @@ int main(void) {
           cursor_offset = len;
 
         draw_screen();
-      };
+      }
       break;
-    case 'J':
+    case 'J': {
       size_t len = buffer_length(cursor_line);
       if (join_line(cursor_line)) {
         cursor_offset = len;
         draw_screen();
       }
       break;
+    }
     case 'S':
-      if (!buffer_save("txtr-output.txt"))
-        fprintf(stderr, "Save failed\n");
-      else
-        fprintf(stderr, "saved txtr-output.txt\n");
+      const char *save_file = "txtr-output.txt";
+      if (!buffer_save(save_file))
+        status_message = "Save failed";
+      else {
+        status_message = "Save succesful";
+        file_path = save_file;
+      }
+      draw_screen();
+      break;
+    case 'R':
+      const char *read_file = "txtr-output.txt";
+      if (buffer_load(read_file)) {
+        set_cursor(0, 0);
+        status_message = "Read successful\n";
+        file_path = read_file;
+        draw_screen();
+      } else {
+        status_message = "Read failed\n";
+        draw_screen();
+      }
       break;
     case 'l':
     case 'h':

@@ -1,3 +1,15 @@
+You’ve implemented the core txtr assignment: bounded editing, split and join, line deletion, cursor movement, and save/load. I built the attached code with AddressSanitizer and UndefinedBehaviorSanitizer. A terminal smoke test exercised join, save, and reload, verified the saved bytes, and confirmed that q restored the terminal settings.
+
+The one checklist item I’d finish before calling this version done is Ctrl+C cleanup. In Pasted text(10).txt:670, ISIG is still enabled, so Ctrl+C can terminate the program before teardown() restores the terminal and leaves the alternate screen. For this small editor, the approach from the guide fits: clear ISIG, then handle byte '\x03' before the mode-specific branches in the input loop so it exits through the same cleanup path as q. That also disables Ctrl+Z’s usual suspend behavior while the editor is running.
+
+A few smaller things are worth tightening:
+- Document the trailing newline rule. Pasted text(10).txt:219 treats every newline as a separator, so a file with five text lines and a final LF exceeds the five-line limit. Your saver and loader agree, and the loader preserves the current document on failure. I’d keep that rule for this version and explain it in the README.
+- Make diagnostics visible during debugging. Pasted text(10).txt:524 sends all of stderr to txtr.log, including sanitizer reports and save/load messages. That works if you know where to look. Since sanitizers are enabled in your Makefile, I’d document it or make the redirection a debug option.
+- Do a small C11 cleanup pass. In Pasted text(10).txt:658, match the header by defining both terminal functions with (void) and mark the terminal state static. Also remove the stray semicolon after the D handler’s if block. These are cleanup items, not editing bugs.
+Your split and join logic is in good shape. The main checks I’d still run before calling it done are splitting a middle line without losing the lines below it, loading an oversized file without losing unsaved edits, and checking terminal restoration after Ctrl+C. Add a short README covering the build, keys, file path, and limits. That gives you a clear stopping point for this version before you take it further.
+
+
+================================================
 TXTR: CODE REVIEW SOLUTIONS AND FINISH LINE
 Based on your November 24 source (Pasted text(9).txt)
 
@@ -18,8 +30,17 @@ Line *insert_new_line_at(size_t line_no) {
     lines[i] = lines[i - 1];
 lines[line_no] = (Line){.start_gap = 0, .end_gap = MAXCHARS};
   ++line_count;
-  return &lines[line_no];
-}
+  return &lines[line_no];You’ve implemented the core txtr assignment: bounded editing, split and join, line deletion, cursor movement, and save/load. I built the attached code with AddressSanitizer and UndefinedBehaviorSanitizer. A terminal smoke test exercised join, save, and reload, verified the saved bytes, and confirmed that q restored the terminal settings.
+
+The one checklist item I’d finish before calling this version done is Ctrl+C cleanup. In Pasted text(10).txt:670, ISIG is still enabled, so Ctrl+C can terminate the program before teardown() restores the terminal and leaves the alternate screen. For this small editor, the approach from the guide fits: clear ISIG, then handle byte '\x03' before the mode-specific branches in the input loop so it exits through the same cleanup path as q. That also disables Ctrl+Z’s usual suspend behavior while the editor is running.
+
+A few smaller things are worth tightening:
+- Document the trailing newline rule. Pasted text(10).txt:219 treats every newline as a separator, so a file with five text lines and a final LF exceeds the five-line limit. Your saver and loader agree, and the loader preserves the current document on failure. I’d keep that rule for this version and explain it in the README.
+- Make diagnostics visible during debugging. Pasted text(10).txt:524 sends all of stderr to txtr.log, including sanitizer reports and save/load messages. That works if you know where to look. Since sanitizers are enabled in your Makefile, I’d document it or make the redirection a debug option.
+- Do a small C11 cleanup pass. In Pasted text(10).txt:658, match the header by defining both terminal functions with (void) and mark the terminal state static. Also remove the stray semicolon after the D handler’s if block. These are cleanup items, not editing bugs.
+Your split and join logic is in good shape. The main checks I’d still run before calling it done are splitting a middle line without losing the lines below it, loading an oversized file without losing unsaved edits, and checking terminal restoration after Ctrl+C. Add a short README covering the build, keys, file path, and limits. That gives you a clear stopping point for this version before you take it further.
+
+====================================
 
 Why: line_count is both the number occupied and the first unused index.
 Copy backward so each source survives until it has been copied. Struct
@@ -515,6 +536,7 @@ J. Backspace at a line's beginning joins with its predecessor and places the
    without deleting or modifying either line.
 K. Delete first/middle/last/only line. Keep at least one valid empty line.
 L. Save, reopen, and compare all lines, including an empty trailing line.
+
 M. Open a nonexistent file, a 20-character line, or six lines. Current document
    must remain intact on each failure.
 N. Quit with q and Ctrl+C. Terminal echo and normal screen must return.
