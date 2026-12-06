@@ -27,5 +27,5 @@ bool delete_line(size_t line_no);
 bool join_line(size_t line_no);
 bool buffer_save(const char *path);
 bool buffer_load(const char *path);
-
+int undo(void);
 #endif

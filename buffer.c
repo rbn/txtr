@@ -5,10 +5,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-static Line lines[MAXLINES];
-static size_t line_count = 0;
+#define MAXACTIONS 5
 
-static bool valid_line(size_t line_no) { return line_no < line_count; }
+static Line lines[MAXLINES];
+static size_t nlines = 0;
+
+typedef struct {
+  Line lines[MAXLINES];
+  size_t line_count;
+  size_t cline;
+  size_t coffset;
+} Action;
+static Action actions[MAXACTIONS];
+static size_t nactions;
+
+static bool valid_line(size_t line_no) { return line_no < nlines; }
 
 const char *buffer_text(size_t line_no) {
   if (!valid_line(line_no))
@@ -30,17 +41,17 @@ size_t buffer_length(size_t line_no) {
   return line->start_gap + MAXCHARS - line->end_gap;
 }
 
-size_t buffer_line_count(void) { return line_count; }
+size_t buffer_line_count(void) { return nlines; }
 
 Line *insert_new_line_at(size_t line_no) {
-  if (line_count >= MAXLINES || line_no > line_count)
+  if (nlines >= MAXLINES || line_no > nlines)
     return NULL;
 
-  for (size_t i = line_count; i > line_no; --i)
+  for (size_t i = nlines; i > line_no; --i)
     lines[i] = lines[i - 1];
 
   lines[line_no] = (Line){.start_gap = 0, .end_gap = MAXCHARS};
-  ++line_count;
+  ++nlines;
   return &lines[line_no];
 }
 
@@ -92,7 +103,7 @@ int delete_char(size_t pos, size_t line_no) {
 }
 
 int split_line(size_t pos, size_t line_no) {
-  if (!valid_line(line_no) || line_count >= MAXLINES ||
+  if (!valid_line(line_no) || nlines >= MAXLINES ||
       pos > buffer_length(line_no))
     return -1;
 
@@ -119,16 +130,16 @@ bool delete_line(size_t line_no) {
   if (!valid_line(line_no))
     return false;
 
-  if (line_count == 1) {
+  if (nlines == 1) {
     lines[0] = (Line){.start_gap = 0, .end_gap = MAXCHARS};
     return true;
   }
 
-  for (size_t i = line_no; i + 1 < line_count; i++)
+  for (size_t i = line_no; i + 1 < nlines; i++)
     lines[i] = lines[i + 1];
 
-  line_count--;
-  lines[line_count] = (Line){.end_gap = MAXCHARS};
+  nlines--;
+  lines[nlines] = (Line){.end_gap = MAXCHARS};
 
   return true;
 }
@@ -156,7 +167,7 @@ bool join_line(size_t line_no) {
 }
 
 bool buffer_save(const char *path) {
-  if (path == NULL || line_count == 0)
+  if (path == NULL || nlines == 0)
     return false;
 
   FILE *file = fopen(path, "wb");
@@ -164,7 +175,7 @@ bool buffer_save(const char *path) {
     return false;
 
   bool ok = true;
-  for (size_t i = 0; i < line_count && ok; i++) {
+  for (size_t i = 0; i < nlines && ok; i++) {
     const Line *line = &lines[i];
     size_t left = line->start_gap;
     size_t right = MAXCHARS - line->end_gap;
@@ -234,6 +245,8 @@ bool buffer_load(const char *path) {
     return false;
 
   memcpy(lines, pending, sizeof lines);
-  line_count = count;
+  nlines = count;
   return true;
 }
+
+int undo(void) { return -1; }
