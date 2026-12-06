@@ -195,31 +195,33 @@ bool buffer_load(const char *path) {
   pending[0].end_gap = MAXCHARS;
 
   bool ok = true;
+  bool need_newline = false;
   int c;
 
   while ((c = fgetc(file)) != EOF) {
-    if (c == '\n') {
+    if (need_newline) {
       if (count == MAXLINES) {
-        if ((c = fgetc(file) == EOF))
-          // accept a file with a new line at the end
-          break;
-        else {
-
-          ok = false;
-          break;
-        }
-      }
-      pending[count].end_gap = MAXCHARS;
-      ++count;
-    } else {
-      Line *line = &pending[count - 1];
-      if (c < ' ' || c > '~' || line->start_gap >= MAXCHARS - 1) {
         ok = false;
         break;
       }
-      line->chrs[line->start_gap] = (char)c;
-      ++line->start_gap;
+      pending[count].end_gap = MAXCHARS;
+      ++count;
+      need_newline = false;
     }
+
+    if (c == '\n') {
+      need_newline = true;
+      continue;
+    }
+
+    Line *line = &pending[count - 1];
+    if (c < ' ' || c > '~' || line->start_gap >= MAXCHARS - 1) {
+      ok = false;
+      break;
+    }
+
+    line->chrs[line->start_gap] = (char)c;
+    ++line->start_gap;
   }
 
   if (ferror(file))

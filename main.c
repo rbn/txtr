@@ -10,6 +10,7 @@
 #define STATUS_BAR_ROWS 3
 #define LINE_NUMBER_COLUMN 1
 #define TEXT_COLUMN 8
+#define OUTPUT_FILE "output.txt"
 
 typedef enum {
   MODE_NORMAL = 110, // 'n'
@@ -342,7 +343,7 @@ int main(void) {
       break;
     }
     case 'S':
-      const char *save_file = "txtr-output.txt";
+      const char *save_file = OUTPUT_FILE;
       if (!buffer_save(save_file))
         status_message = "Save failed";
       else {
@@ -352,7 +353,7 @@ int main(void) {
       draw_screen();
       break;
     case 'R':
-      const char *read_file = "txtr-output.txt";
+      const char *read_file = OUTPUT_FILE;
       if (buffer_load(read_file)) {
         set_cursor(0, 0);
         status_message = "Read successful\n";
