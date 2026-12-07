@@ -18,7 +18,7 @@ typedef struct {
   size_t nlines;
   size_t line;
   size_t offset;
-} Action;
+} Snapshot;
 
 Line *insert_new_line_at(size_t line_no);
 bool insert_char(char c, size_t pos, size_t line_no);
@@ -35,6 +35,5 @@ bool join_line(size_t line_no);
 bool buffer_save(const char *path);
 bool buffer_load(const char *path);
 void snapshot(size_t line, size_t offset);
-void dbg_draw_snapshots(void);
 int undo(void);
 #endif

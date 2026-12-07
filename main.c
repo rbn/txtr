@@ -168,18 +168,18 @@ void draw_arrays(void) {
   }
 }
 
-void draw_snapshots(void) {
-  // size_t i = 0;
+// void draw_snapshots(void) {
+//   // size_t i = 0;
 
-  printf("\x1b[%zu;1H"
-         "\x1b[48;2;0;0;245m"
-         "\x1b[38;2;245;245;245m"
-         "\x1b[2K",
-         translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS +
-             print_row_offset++);
+//   printf("\x1b[%zu;1H"
+//          "\x1b[48;2;0;0;245m"
+//          "\x1b[38;2;245;245;245m"
+//          "\x1b[2K",
+//          translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS +
+//              print_row_offset++);
 
-  printf("\x1b[1;3mtxtr  \x1b[0m");
-}
+//   printf("\x1b[1;3mtxtr  \x1b[0m");
+// }
 
 void draw_screen(void) {
   if (cursor.line >= buffer_line_count() ||
@@ -191,7 +191,6 @@ void draw_screen(void) {
   draw_viewport();
   draw_statusbar();
   draw_arrays();
-  draw_snapshots();
   set_term_cursor(translate_line_to_term(cursor.line),
                   translate_offset_to_term(cursor.offset));
   fflush(stdout);
@@ -308,12 +307,11 @@ int main(void) {
 
   while (running && (c = getchar()) != EOF) {
     message = "";
-    if (c == '\x03') // control-c
+    if (c == '\x03') // ctrl-c
       break;
     if (mode == INSERT) {
       is_action = true;
-      if (c == '\x1b') {
-        is_action = false;
+      if (c == '\x1b') { // Esc
         set_editor_mode(NORMAL);
       } else if (c == '\b' || c == '\x7f') { // local keyboard mapping issue
         if (cursor.offset == 0 && cursor.line > 0) {
@@ -384,11 +382,11 @@ int main(void) {
       const char *read_file = OUTPUT_FILE;
       if (buffer_load(read_file)) {
         set_cursor(0, 0);
-        message = "Read successful\n";
+        message = "Read successful";
         path = read_file;
         draw_screen();
       } else {
-        message = "Read failed\n";
+        message = "Read failed";
         draw_screen();
       }
       break;
@@ -399,16 +397,19 @@ int main(void) {
     case 'k':
       move_cursor(c);
       break;
+    case 'u':
+      undo();
+      draw_screen();
+      break;
     case INSERT:
     case NORMAL:
       set_editor_mode(c);
       break;
     }
-  }
-
-  if (is_action) {
-    snapshot(cursor.line, cursor.offset);
-    is_action = false;
+    if (is_action) {
+      snapshot(cursor.line, cursor.offset);
+      is_action = false;
+    }
   }
 
   if (teardown() != EXIT_SUCCESS)

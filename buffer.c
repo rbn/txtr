@@ -5,12 +5,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAXACTIONS 5
+#define MAXSNAPSHOTS 5
 
 static Line lines[MAXLINES];
 static size_t nlines = 0;
-static Action actions[MAXACTIONS];
-static size_t nactions = 0;
+static Snapshot snapshots[MAXSNAPSHOTS];
+static size_t nsnapshots = 0;
 
 static bool valid_line(size_t line_no) { return line_no < nlines; }
 
@@ -33,6 +33,8 @@ size_t buffer_length(size_t line_no) {
   const Line *line = &lines[line_no];
   return line->start_gap + MAXCHARS - line->end_gap;
 }
+
+size_t snapshot_count(void) { return nsnapshots; }
 
 size_t buffer_line_count(void) { return nlines; }
 
@@ -243,27 +245,31 @@ bool buffer_load(const char *path) {
 }
 
 void snapshot(size_t line, size_t offset) {
-  if (nactions >= MAXACTIONS)
+  if (nsnapshots >= MAXSNAPSHOTS)
     return;
 
-  actions[nactions] = (Action){
+  snapshots[nsnapshots] = (Snapshot){
       .nlines = nlines,
       .line = line,
       .offset = offset,
   };
 
-  memcpy(actions[nactions].lines, lines->chrs, sizeof(lines->chrs));
+  memcpy(snapshots[nsnapshots].lines, lines->chrs, sizeof(lines->chrs));
 
-  nactions++;
+  nsnapshots++;
   return;
 }
 
-int push(Action action) {
-  if (nactions >= MAXACTIONS)
+int push(Snapshot action) {
+  if (nsnapshots >= MAXSNAPSHOTS)
     return -1;
 
-  actions[nactions++] = action;
+  snapshots[nsnapshots++] = action;
   return 1;
 }
 
-int undo(void) { return -1; }
+int undo(void) {
+  if (nsnapshots < 1)
+    return -1;
+  return -1;
+}
