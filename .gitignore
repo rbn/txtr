@@ -1,3 +1,4 @@
 /txtr
 .cache
 .gdb_history
+tmp*

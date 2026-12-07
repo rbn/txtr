@@ -9,15 +9,8 @@
 
 static Line lines[MAXLINES];
 static size_t nlines = 0;
-
-typedef struct {
-  Line lines[MAXLINES];
-  size_t line_count;
-  size_t cline;
-  size_t coffset;
-} Action;
 static Action actions[MAXACTIONS];
-static size_t nactions;
+static size_t nactions = 0;
 
 static bool valid_line(size_t line_no) { return line_no < nlines; }
 
@@ -247,6 +240,30 @@ bool buffer_load(const char *path) {
   memcpy(lines, pending, sizeof lines);
   nlines = count;
   return true;
+}
+
+void snapshot(size_t line, size_t offset) {
+  if (nactions >= MAXACTIONS)
+    return;
+
+  actions[nactions] = (Action){
+      .nlines = nlines,
+      .line = line,
+      .offset = offset,
+  };
+
+  memcpy(actions[nactions].lines, lines->chrs, sizeof(lines->chrs));
+
+  nactions++;
+  return;
+}
+
+int push(Action action) {
+  if (nactions >= MAXACTIONS)
+    return -1;
+
+  actions[nactions++] = action;
+  return 1;
 }
 
 int undo(void) { return -1; }
