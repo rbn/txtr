@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAXSNAP 5
+#define MAXSNAP 20
 
 static Line lines[MAXLINES];
 static size_t nlines = 0;
