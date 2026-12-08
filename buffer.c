@@ -5,10 +5,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-static Line lines[MAXLINES];
-static size_t line_count = 0;
+#define MAXSNAP 5
 
-static bool valid_line(size_t line_no) { return line_no < line_count; }
+static Line lines[MAXLINES];
+static size_t nlines = 0;
+
+// undo/redo
+static Snapshot snapshots[MAXSNAP];
+static size_t nsnaps = 0;
+static size_t nundos = 0;
+
+static bool valid_line(size_t line_no) { return line_no < nlines; }
 
 const char *buffer_text(size_t line_no) {
   if (!valid_line(line_no))
@@ -16,10 +23,10 @@ const char *buffer_text(size_t line_no) {
 
   static char text[MAXCHARS];
   const Line *line = &lines[line_no];
-  size_t right_len = MAXCHARS - line->end_gap;
-  memcpy(text, line->chrs, line->start_gap);
-  memcpy(text + line->start_gap, line->chrs + line->end_gap, right_len);
-  text[line->start_gap + right_len] = '\0';
+  size_t right_len = MAXCHARS - line->gend;
+  memcpy(text, line->chrs, line->gstart);
+  memcpy(text + line->gstart, line->chrs + line->gend, right_len);
+  text[line->gstart + right_len] = '\0';
   return text;
 }
 
@@ -27,20 +34,22 @@ size_t buffer_length(size_t line_no) {
   if (!valid_line(line_no))
     return 0;
   const Line *line = &lines[line_no];
-  return line->start_gap + MAXCHARS - line->end_gap;
+  return line->gstart + MAXCHARS - line->gend;
 }
 
-size_t buffer_line_count(void) { return line_count; }
+size_t snapshot_count(void) { return nsnaps; }
+
+size_t buffer_line_count(void) { return nlines; }
 
 Line *insert_new_line_at(size_t line_no) {
-  if (line_count >= MAXLINES || line_no > line_count)
+  if (nlines >= MAXLINES || line_no > nlines)
     return NULL;
 
-  for (size_t i = line_count; i > line_no; --i)
+  for (size_t i = nlines; i > line_no; --i)
     lines[i] = lines[i - 1];
 
-  lines[line_no] = (Line){.start_gap = 0, .end_gap = MAXCHARS};
-  ++line_count;
+  lines[line_no] = (Line){.gstart = 0, .gend = MAXCHARS};
+  ++nlines;
   return &lines[line_no];
 }
 
@@ -48,25 +57,25 @@ const char *buffer_chrs(size_t line_no) {
   return valid_line(line_no) ? lines[line_no].chrs : NULL;
 }
 size_t buffer_start_gap(size_t line_no) {
-  return valid_line(line_no) ? lines[line_no].start_gap : 0;
+  return valid_line(line_no) ? lines[line_no].gstart : 0;
 }
 
 size_t buffer_end_gap(size_t line_no) {
-  return valid_line(line_no) ? lines[line_no].end_gap : 0;
+  return valid_line(line_no) ? lines[line_no].gend : 0;
 }
 
 static void move_gap(size_t pos, size_t line_no) {
   Line *line = &lines[line_no];
-  while (line->start_gap > pos) {
-    --line->start_gap;
-    --line->end_gap;
-    line->chrs[line->end_gap] = line->chrs[line->start_gap];
+  while (line->gstart > pos) {
+    --line->gstart;
+    --line->gend;
+    line->chrs[line->gend] = line->chrs[line->gstart];
   }
 
-  while (line->start_gap < pos) {
-    line->chrs[line->start_gap] = line->chrs[line->end_gap];
-    ++line->start_gap;
-    ++line->end_gap;
+  while (line->gstart < pos) {
+    line->chrs[line->gstart] = line->chrs[line->gend];
+    ++line->gstart;
+    ++line->gend;
   }
 }
 
@@ -79,7 +88,7 @@ bool insert_char(char c, size_t pos, size_t line_no) {
 
   Line *line = &lines[line_no];
   move_gap(pos, line_no);
-  line->chrs[line->start_gap++] = c;
+  line->chrs[line->gstart++] = c;
   return true;
 }
 
@@ -87,26 +96,26 @@ int delete_char(size_t pos, size_t line_no) {
   if (!valid_line(line_no) || pos == 0 || pos > buffer_length(line_no))
     return EXIT_FAILURE;
   move_gap(pos, line_no);
-  --lines[line_no].start_gap;
+  --lines[line_no].gstart;
   return EXIT_SUCCESS;
 }
 
 int split_line(size_t pos, size_t line_no) {
-  if (!valid_line(line_no) || line_count >= MAXLINES ||
+  if (!valid_line(line_no) || nlines >= MAXLINES ||
       pos > buffer_length(line_no))
     return -1;
 
   move_gap(pos, line_no);
   Line *line = &lines[line_no];
-  size_t right_len = MAXCHARS - line->end_gap;
+  size_t right_len = MAXCHARS - line->gend;
 
   Line *next = insert_new_line_at(line_no + 1);
   if (next == NULL)
     return -1;
 
-  memcpy(next->chrs, line->chrs + line->end_gap, right_len);
-  next->start_gap = right_len;
-  line->end_gap = MAXCHARS;
+  memcpy(next->chrs, line->chrs + line->gend, right_len);
+  next->gstart = right_len;
+  line->gend = MAXCHARS;
   return (int)(line_no + 1);
 }
 
@@ -119,16 +128,16 @@ bool delete_line(size_t line_no) {
   if (!valid_line(line_no))
     return false;
 
-  if (line_count == 1) {
-    lines[0] = (Line){.start_gap = 0, .end_gap = MAXCHARS};
+  if (nlines == 1) {
+    lines[0] = (Line){.gstart = 0, .gend = MAXCHARS};
     return true;
   }
 
-  for (size_t i = line_no; i + 1 < line_count; i++)
+  for (size_t i = line_no; i + 1 < nlines; i++)
     lines[i] = lines[i + 1];
 
-  line_count--;
-  lines[line_count] = (Line){.end_gap = MAXCHARS};
+  nlines--;
+  lines[nlines] = (Line){.gend = MAXCHARS};
 
   return true;
 }
@@ -149,14 +158,14 @@ bool join_line(size_t line_no) {
   Line *line = &lines[line_no];
   memcpy(line->chrs, buffer_text(line_no), len);
   memcpy(line->chrs + len, buffer_text(line_no + 1), len_next);
-  line->start_gap = len + len_next;
-  line->end_gap = MAXCHARS;
+  line->gstart = len + len_next;
+  line->gend = MAXCHARS;
   delete_line(line_no + 1);
   return true;
 }
 
 bool buffer_save(const char *path) {
-  if (path == NULL || line_count == 0)
+  if (path == NULL || nlines == 0)
     return false;
 
   FILE *file = fopen(path, "wb");
@@ -164,12 +173,12 @@ bool buffer_save(const char *path) {
     return false;
 
   bool ok = true;
-  for (size_t i = 0; i < line_count && ok; i++) {
+  for (size_t i = 0; i < nlines && ok; i++) {
     const Line *line = &lines[i];
-    size_t left = line->start_gap;
-    size_t right = MAXCHARS - line->end_gap;
+    size_t left = line->gstart;
+    size_t right = MAXCHARS - line->gend;
     if (fwrite(line->chrs, 1, left, file) != left ||
-        fwrite(line->chrs + line->end_gap, 1, right, file) != right) {
+        fwrite(line->chrs + line->gend, 1, right, file) != right) {
       ok = false;
       break;
     }
@@ -192,7 +201,7 @@ bool buffer_load(const char *path) {
   Line pending[MAXLINES] = {0};
   size_t count = 1;
 
-  pending[0].end_gap = MAXCHARS;
+  pending[0].gend = MAXCHARS;
 
   bool ok = true;
   bool need_newline = false;
@@ -204,7 +213,7 @@ bool buffer_load(const char *path) {
         ok = false;
         break;
       }
-      pending[count].end_gap = MAXCHARS;
+      pending[count].gend = MAXCHARS;
       ++count;
       need_newline = false;
     }
@@ -215,13 +224,13 @@ bool buffer_load(const char *path) {
     }
 
     Line *line = &pending[count - 1];
-    if (c < ' ' || c > '~' || line->start_gap >= MAXCHARS - 1) {
+    if (c < ' ' || c > '~' || line->gstart >= MAXCHARS - 1) {
       ok = false;
       break;
     }
 
-    line->chrs[line->start_gap] = (char)c;
-    ++line->start_gap;
+    line->chrs[line->gstart] = (char)c;
+    ++line->gstart;
   }
 
   if (ferror(file))
@@ -234,6 +243,69 @@ bool buffer_load(const char *path) {
     return false;
 
   memcpy(lines, pending, sizeof lines);
-  line_count = count;
+  nlines = count;
+  return true;
+}
+
+void snapshot(size_t line, size_t offset) {
+  // Skip duplicate snapshots: the end-of-edit (Esc) snapshot already matches
+  // the start-of-edit (dosnap) state for the next edit, and this also
+  // avoids recording no-op edits (e.g. typing then backspacing everything).
+  if (nsnaps > 0) {
+    Snapshot *cur = &snapshots[nsnaps - 1 - nundos];
+    if (cur->nlines == nlines && memcmp(cur->lines, lines, sizeof(lines)) == 0)
+      return;
+  }
+  size_t index = nsnaps - nundos;
+  if (index >= MAXSNAP) {
+    memmove(snapshots, snapshots + 1, sizeof(Snapshot) * (MAXSNAP - 1));
+    index = MAXSNAP - 1;
+  }
+  snapshots[index] = (Snapshot){
+      .nlines = nlines,
+      .line = line,
+      .offset = offset,
+  };
+
+  memcpy(snapshots[index].lines, lines, sizeof(lines));
+
+  nsnaps = index + 1;
+  nundos = 0;
+  return;
+}
+
+bool undo(size_t *line, size_t *offset) {
+  // nsnaps - 1 => latest statejk
+  // nundos     => how many steps back from n - 1
+  if (nsnaps < 2 || nundos >= nsnaps - 1)
+    return false;
+
+  size_t index = nsnaps - 1 - (nundos + 1);
+  Snapshot snp = snapshots[index];
+
+  memcpy(lines, snp.lines, sizeof(snp.lines));
+
+  nlines = snp.nlines;
+  *line = snp.line;
+  *offset = snp.offset;
+
+  nundos++;
+  return true;
+}
+
+bool redo(size_t *line, size_t *offset) {
+  if (nundos < 1 || nsnaps < 2)
+    return false;
+
+  size_t index = nsnaps - 1 - (nundos - 1);
+  Snapshot snp = snapshots[index];
+
+  memcpy(lines, snp.lines, sizeof(snp.lines));
+
+  nlines = snp.nlines;
+  *line = snp.line;
+  *offset = snp.offset;
+
+  nundos--;
   return true;
 }
