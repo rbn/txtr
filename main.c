@@ -1,15 +1,12 @@
 #include "buffer.h"
 #include "terminal.h"
+#include "ui.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-#define VIEWPORT_ROWS 5
-#define STATUS_BAR_ROWS 3
-#define LINE_NUMBER_COLUMN 1
-#define TEXT_COLUMN 8
 #define OUTPUT_FILE "output.txt"
 #define MAXACTIONS 100
 
@@ -28,226 +25,14 @@ struct cursor cursor;
 
 static const char *message = ""; // status message
 static const char *path = "[unnamed]";
-static size_t print_row_offset;
 
-// Terminal rows are 1-based, and row 1 is reserved for the header.
-size_t translate_line_to_term(size_t line) { return line + 2; }
-
-size_t translate_offset_to_term(size_t offset) { return offset + TEXT_COLUMN; }
-
-size_t get_viewport_line(size_t line) { return line + 1; }
-
-size_t get_viewport_offset(size_t offset) { return offset + 1; }
 void set_cursor(size_t line, size_t offset) {
   cursor.line = line;
   cursor.offset = offset;
 }
 
-void set_term_cursor(size_t term_line, size_t term_offset) {
-  printf("\x1b[%zu;%zuH", term_line, term_offset);
-}
-
-void draw_header(void) {
-  printf("\x1b[0m\x1b[2J\x1b[H");   /* Reset styling, clear, and move home */
-  printf("\x1b[48;2;56;56;56m");    /* background color */
-  printf("\x1b[2K");                /* Fill the header row */
-  printf("\x1b[96m◆  ");            /* Cyan diamond */
-  printf("\x1b[38;2;245;245;245m"); /* Soft white lettering */
-  printf("\x1b[1;3mtxtr  \x1b[0m"); /* Bold italic title, then reset */
-}
-
-void draw_viewport(void) {
-  size_t count = buffer_line_count();
-
-  for (size_t i = 0; i < VIEWPORT_ROWS; ++i) {
-    set_term_cursor(translate_line_to_term(i), LINE_NUMBER_COLUMN);
-
-    /* Clear the row using the default background. */
-    printf("\x1b[0m\x1b[48;2;0;0;245m\x1b[2K");
-    /* Seven-column blue gutter. Text starts at column 8. */
-    printf("\x1b[48;2;0;0;245m"
-           "\x1b[38;2;245;245;245m");
-    printf(" %3zu   ", get_viewport_line(i));
-
-    printf("\x1b[0m\x1b[38;2;245;245;245m");
-    printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m");
-    if (i < count)
-      printf("%s\x1b[0m", buffer_text(i));
-
-    printf("\x1b[0m");
-  }
-}
-void draw_statusbar(void) {
-  printf("\x1b[0m\x1b[%zu;1H", translate_line_to_term(VIEWPORT_ROWS));
-  printf("\x1b[48;2;0;0;245m");
-  printf("\x1b[2K");
-  printf("\x1b[96m◆  ");
-  printf("\x1b[38;2;245;245;245m");
-  printf("\x1b[44m txtr \x1b[34;100m\uE0B0"
-         "\x1b[97m %s \x1b[90;48;2;0;0;245m\uE0B0",
-         path);
-  printf("\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m"
-         "  line %zu  offset %zu  mode: %c  buff len: %zu "
-         "line count: %zu\x1b[34;100m\n",
-         get_viewport_line(cursor.line), get_viewport_offset(cursor.offset),
-         mode, buffer_length(cursor.line), buffer_line_count());
-
-  printf("\x1b[%zu;1H"
-         "\x1b[48;2;0;0;245m"
-         "\x1b[38;2;245;245;245m"
-         "\x1b[2K",
-         translate_line_to_term(VIEWPORT_ROWS) + 1);
-
-  printf("start gap %zu  end gap %zu cursor_line %zu cursor_offset %zu \x1b[0m",
-         buffer_start_gap(cursor.line), buffer_end_gap(cursor.line),
-         cursor.line, cursor.offset);
-
-  printf("\x1b[%zu;1H"
-         "\x1b[48;2;10;10;245m"
-         "\x1b[38;2;245;240;245m"
-         "\x1b[2K",
-         translate_line_to_term(VIEWPORT_ROWS) + 2);
-
-  printf("%s\n\x1b[0m", message);
-}
-
-// Debug view below the status bar: prints each line's raw gap-buffer array
-// ('.' for gap slots) and a second row marking gstart, gend, and cursor (c).
-void draw_arrays(void) {
-
-  size_t i = 0;
-  while (i < buffer_line_count()) {
-    printf("\x1b[%zu;1H"
-           "\x1b[48;2;0;0;245m"
-           "\x1b[38;2;245;245;245m"
-           "\x1b[2K",
-           translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS +
-               print_row_offset++);
-
-    size_t j = 0;
-    const char *buff = buffer_chrs(i);
-    while (j < MAXCHARS) {
-      if (j < buffer_start_gap(i))
-        printf(" %c ", buff[j]);
-      else if (j >= buffer_start_gap(i) && j < buffer_end_gap(i))
-        printf(" . ");
-      else if (j >= buffer_start_gap(i))
-        printf(" %c ", buff[j]);
-      j++;
-    }
-    printf("\\0");
-    printf("\x1b[0m");
-
-    printf("\x1b[%zu;1H"
-           "\x1b[48;2;0;0;245m"
-           "\x1b[38;2;245;245;245m"
-           "\x1b[2K",
-           translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS +
-               print_row_offset++);
-
-    j = 0;
-    while (j <= MAXCHARS) {
-      // if (j == cursor_offset && i == cursor_line)
-      //   printf("(c)");
-      if (j == cursor.offset && i == cursor.line && j < buffer_start_gap(i)) {
-        printf("(c)");
-      } else if (j == buffer_start_gap(i)) {
-        printf("%03zu", buffer_start_gap(i));
-      } else if (cursor.offset >= buffer_start_gap(i) && i == cursor.line &&
-                 j == (cursor.offset - buffer_start_gap(i) +
-                       buffer_end_gap(i)) &&
-                 j > buffer_start_gap(i)) {
-        printf("(c)");
-      } else if (j == buffer_end_gap(i))
-        printf("%03zu", buffer_end_gap(i));
-      else if (j == MAXCHARS) {
-        printf("MAX");
-      } else
-        printf(" . ");
-      j++;
-    }
-    i++;
-    printf("\x1b[0m");
-  }
-}
-
-// Extract up to max_len printable chars from line 0 of a snapshot's gap buffer.
-static void snapshot_preview(const Snapshot *snp, char *out, size_t max_len) {
-  size_t n = 0;
-  if (snp->nlines > 0) {
-    const Line *l = &snp->lines[0];
-    for (size_t i = 0; i < l->gstart && n < max_len; i++)
-      out[n++] = l->chrs[i];
-    for (size_t i = l->gend; i < MAXCHARS && n < max_len; i++)
-      out[n++] = l->chrs[i];
-  }
-  out[n] = '\0';
-}
-
-// Debug view below draw_arrays(): shows nsnaps/nundos and up to 10 snapshots
-// around the current state (most recent on top) with --> and [undo]/[redo].
-void draw_snapshots(void) {
-  size_t total = snapshot_count();
-  size_t undos = snapshot_undo_count();
-  size_t base_row = translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS;
-
-  printf("\x1b[%zu;1H\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m\x1b[2K",
-         base_row + print_row_offset++);
-  printf("snapshots: %zu  nundos: %zu\x1b[0m", total, undos);
-
-  if (total == 0)
-    return;
-
-  size_t cur = total - 1 - undos;
-  const size_t max_shown = 10;
-  size_t bottom = 0;
-  size_t top = total;
-  if (total > max_shown) {
-    bottom = cur > 4 ? cur - 4 : 0;
-    top = bottom + max_shown;
-    if (top > total) {
-      top = total;
-      bottom = total - max_shown;
-    }
-  }
-
-  for (size_t idx = top; idx > bottom; idx--) {
-    size_t i = idx - 1;
-    const Snapshot *snp = snapshot_at(i);
-    if (!snp)
-      continue;
-
-    char preview[11];
-    snapshot_preview(snp, preview, 10);
-
-    const char *arrow = (i == cur) ? "-->" : "   ";
-    const char *tag = "      ";
-    if (cur > 0 && i == cur - 1)
-      tag = "[undo]";
-    else if (undos > 0 && i == cur + 1)
-      tag = "[redo]";
-
-    printf("\x1b[%zu;1H\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m\x1b[2K",
-           base_row + print_row_offset++);
-    printf("%s [%zu] %-6s \"%-10s...\"  nlines:%zu  cur:(%zu,%zu)\x1b[0m",
-           arrow, i, tag, preview, snp->nlines, snp->line, snp->offset);
-  }
-}
-
 void draw_screen(void) {
-  if (cursor.line >= buffer_line_count() ||
-      cursor.offset > buffer_length(cursor.line))
-    return;
-
-  print_row_offset = 0;
-  draw_header();
-  draw_viewport();
-  draw_statusbar();
-  draw_arrays();
-  draw_snapshots();
-  set_term_cursor(translate_line_to_term(cursor.line),
-                  translate_offset_to_term(cursor.offset));
-  fflush(stdout);
+  ui_draw(cursor.line, cursor.offset, mode, path, message);
 }
 
 void move_cursor_left(void) {
