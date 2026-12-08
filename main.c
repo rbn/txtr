@@ -168,19 +168,6 @@ void draw_arrays(void) {
   }
 }
 
-// void draw_snapshots(void) {
-//   // size_t i = 0;
-
-//   printf("\x1b[%zu;1H"
-//          "\x1b[48;2;0;0;245m"
-//          "\x1b[38;2;245;245;245m"
-//          "\x1b[2K",
-//          translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS +
-//              print_row_offset++);
-
-//   printf("\x1b[1;3mtxtr  \x1b[0m");
-// }
-
 void draw_screen(void) {
   if (cursor.line >= buffer_line_count() ||
       cursor.offset > buffer_length(cursor.line))
@@ -303,18 +290,28 @@ int main(void) {
     return EXIT_FAILURE;
 
   int c, running = 1;
-  bool is_action = false;
+  bool dosnap = true;
 
   while (running && (c = getchar()) != EOF) {
     message = "";
     if (c == '\x03') // ctrl-c
       break;
     if (mode == INSERT) {
-      is_action = true;
       if (c == '\x1b') { // Esc
+        if (!dosnap)
+          snapshot(cursor.line, cursor.offset);
+        dosnap = true;
         set_editor_mode(NORMAL);
-      } else if (c == '\b' || c == '\x7f') { // local keyboard mapping issue
+        continue;
+      }
+
+      // take snapshot once in insert mode - first time only
+      if (dosnap)
+        snapshot(cursor.line, cursor.offset);
+
+      if (c == '\b' || c == '\x7f') { // shift
         if (cursor.offset == 0 && cursor.line > 0) {
+          dosnap = false;
           size_t len = buffer_length(cursor.line - 1);
           if (join_line(cursor.line - 1)) {
             cursor.line--;
@@ -322,18 +319,21 @@ int main(void) {
             draw_screen();
           }
         } else if (cursor.offset > 0) {
+          dosnap = false;
           if (delete_char(cursor.offset, cursor.line) == EXIT_SUCCESS) {
             cursor.offset--;
             draw_screen();
           }
         }
       } else if (c == '\n') {
+        dosnap = false;
         int next_line_no = split_line(cursor.offset, cursor.line);
         if (next_line_no >= 0) {
           move_cursor_xy(next_line_no, 0);
           draw_screen();
         }
       } else if (c >= ' ' && c <= '~') {
+        dosnap = false;
         if (insert_char(c, cursor.offset, cursor.line)) {
           move_cursor_right();
           draw_screen();
@@ -398,17 +398,23 @@ int main(void) {
       move_cursor(c);
       break;
     case 'u':
-      undo();
-      draw_screen();
+      if (undo(&cursor.line, &cursor.offset)) {
+        set_cursor(cursor.line, cursor.offset);
+        draw_screen();
+      }
+      break;
+    case 'r':
+      if (redo(&cursor.line, &cursor.offset)) {
+        set_cursor(cursor.line, cursor.offset);
+        draw_screen();
+      }
       break;
     case INSERT:
+      set_editor_mode(c);
+      break;
     case NORMAL:
       set_editor_mode(c);
       break;
-    }
-    if (is_action) {
-      snapshot(cursor.line, cursor.offset);
-      is_action = false;
     }
   }
 

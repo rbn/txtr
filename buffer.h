@@ -9,8 +9,8 @@
 
 typedef struct {
   char chrs[MAXCHARS];
-  size_t start_gap;
-  size_t end_gap;
+  size_t gstart;
+  size_t gend;
 } Line;
 
 typedef struct {
@@ -35,5 +35,6 @@ bool join_line(size_t line_no);
 bool buffer_save(const char *path);
 bool buffer_load(const char *path);
 void snapshot(size_t line, size_t offset);
-int undo(void);
+bool undo(size_t *line, size_t *offset);
+bool redo(size_t *line, size_t *offset);
 #endif
