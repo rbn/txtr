@@ -4,11 +4,11 @@ txtr is a small, Vim-inspired terminal text editor written in C. I’m building 
 
 ## What works today
 
-- [x] **Terminal interface.** txtr configures terminal input with `termios`, draws an editing area and status bar on the alternate screen, and restores terminal settings on exit.
-- [x] **Modal editing.** Normal and insert modes, cursor movement with `h`, `j`, `k`, and `l`, and commands to insert, delete, split, and join text.
-- [x] **Gap-buffer storage.** Each line has its own fixed-size character array and gap. The buffer owns the text and line count. The editor tracks the cursor and translates its position into terminal coordinates when drawing.
-- [x] **File I/O.** Save and load plain text. Loading validates the file in temporary storage before replacing the open document. A final newline terminates the last line, and consecutive newlines can represent blank lines.
-- [x] **Undo and redo.** History stores document and cursor snapshots. An insert-mode session groups its edits into one undo step.
+- ✅ **Terminal interface.** txtr configures terminal input with `termios`, draws an editing area and status bar on the alternate screen, and restores terminal settings on exit.
+- ✅ **Modal editing.** Normal and insert modes, cursor movement with `h`, `j`, `k`, and `l`, and commands to insert, delete, split, and join text.
+- ✅ **Gap-buffer storage.** Each line has its own fixed-size character array and gap. The buffer owns the text and line count. The editor tracks the cursor and translates its position into terminal coordinates when drawing.
+- ✅ **File I/O.** Save and load plain text. Loading validates the file in temporary storage before replacing the open document. A final newline terminates the last line, and consecutive newlines can represent blank lines.
+- ✅ **Undo and redo.** History stores document and cursor snapshots. An insert-mode session groups its edits into one undo step.
 
 The fixed line and document sizes keep the current editor small enough to inspect in a debugger. The next stages lift those limits as the editor gains features that need more room.
 
