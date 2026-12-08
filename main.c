@@ -30,6 +30,7 @@ static const char *message = ""; // status message
 static const char *path = "[unnamed]";
 static size_t print_row_offset;
 
+// Terminal rows are 1-based, and row 1 is reserved for the header.
 size_t translate_line_to_term(size_t line) { return line + 2; }
 
 size_t translate_offset_to_term(size_t offset) { return offset + TEXT_COLUMN; }
@@ -110,6 +111,8 @@ void draw_statusbar(void) {
   printf("%s\n\x1b[0m", message);
 }
 
+// Debug view below the status bar: prints each line's raw gap-buffer array
+// ('.' for gap slots) and a second row marking gstart, gend, and cursor (c).
 void draw_arrays(void) {
 
   size_t i = 0;
@@ -168,6 +171,69 @@ void draw_arrays(void) {
   }
 }
 
+// Extract up to max_len printable chars from line 0 of a snapshot's gap buffer.
+static void snapshot_preview(const Snapshot *snp, char *out, size_t max_len) {
+  size_t n = 0;
+  if (snp->nlines > 0) {
+    const Line *l = &snp->lines[0];
+    for (size_t i = 0; i < l->gstart && n < max_len; i++)
+      out[n++] = l->chrs[i];
+    for (size_t i = l->gend; i < MAXCHARS && n < max_len; i++)
+      out[n++] = l->chrs[i];
+  }
+  out[n] = '\0';
+}
+
+// Debug view below draw_arrays(): shows nsnaps/nundos and up to 10 snapshots
+// around the current state (most recent on top) with --> and [undo]/[redo].
+void draw_snapshots(void) {
+  size_t total = snapshot_count();
+  size_t undos = snapshot_undo_count();
+  size_t base_row = translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS;
+
+  printf("\x1b[%zu;1H\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m\x1b[2K",
+         base_row + print_row_offset++);
+  printf("snapshots: %zu  nundos: %zu\x1b[0m", total, undos);
+
+  if (total == 0)
+    return;
+
+  size_t cur = total - 1 - undos;
+  const size_t max_shown = 10;
+  size_t bottom = 0;
+  size_t top = total;
+  if (total > max_shown) {
+    bottom = cur > 4 ? cur - 4 : 0;
+    top = bottom + max_shown;
+    if (top > total) {
+      top = total;
+      bottom = total - max_shown;
+    }
+  }
+
+  for (size_t idx = top; idx > bottom; idx--) {
+    size_t i = idx - 1;
+    const Snapshot *snp = snapshot_at(i);
+    if (!snp)
+      continue;
+
+    char preview[11];
+    snapshot_preview(snp, preview, 10);
+
+    const char *arrow = (i == cur) ? "-->" : "   ";
+    const char *tag = "      ";
+    if (cur > 0 && i == cur - 1)
+      tag = "[undo]";
+    else if (undos > 0 && i == cur + 1)
+      tag = "[redo]";
+
+    printf("\x1b[%zu;1H\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m\x1b[2K",
+           base_row + print_row_offset++);
+    printf("%s [%zu] %-6s \"%-10s...\"  nlines:%zu  cur:(%zu,%zu)\x1b[0m",
+           arrow, i, tag, preview, snp->nlines, snp->line, snp->offset);
+  }
+}
+
 void draw_screen(void) {
   if (cursor.line >= buffer_line_count() ||
       cursor.offset > buffer_length(cursor.line))
@@ -178,6 +244,7 @@ void draw_screen(void) {
   draw_viewport();
   draw_statusbar();
   draw_arrays();
+  draw_snapshots();
   set_term_cursor(translate_line_to_term(cursor.line),
                   translate_offset_to_term(cursor.offset));
   fflush(stdout);
@@ -290,6 +357,7 @@ int main(void) {
     return EXIT_FAILURE;
 
   int c, running = 1;
+  // Records one pre-edit snapshot per insert-mode session (cleared on Esc).
   bool dosnap = true;
 
   while (running && (c = getchar()) != EOF) {
@@ -305,11 +373,11 @@ int main(void) {
         continue;
       }
 
-      // take snapshot once in insert mode - first time only
+      // take snapshot first time entering insert mode
       if (dosnap)
         snapshot(cursor.line, cursor.offset);
 
-      if (c == '\b' || c == '\x7f') { // shift
+      if (c == '\b' || c == '\x7f') { // Backspace / DEL
         if (cursor.offset == 0 && cursor.line > 0) {
           dosnap = false;
           size_t len = buffer_length(cursor.line - 1);

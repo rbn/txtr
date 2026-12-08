@@ -10,7 +10,7 @@
 static Line lines[MAXLINES];
 static size_t nlines = 0;
 
-// undo/redo
+// undo/redo history: nundos is how many steps back from (nsnaps - 1) we are
 static Snapshot snapshots[MAXSNAP];
 static size_t nsnaps = 0;
 static size_t nundos = 0;
@@ -21,6 +21,7 @@ const char *buffer_text(size_t line_no) {
   if (!valid_line(line_no))
     return NULL;
 
+  // Static buffer: overwritten on each call.
   static char text[MAXCHARS];
   const Line *line = &lines[line_no];
   size_t right_len = MAXCHARS - line->gend;
@@ -38,6 +39,12 @@ size_t buffer_length(size_t line_no) {
 }
 
 size_t snapshot_count(void) { return nsnaps; }
+
+size_t snapshot_undo_count(void) { return nundos; }
+
+const Snapshot *snapshot_at(size_t index) {
+  return index < nsnaps ? &snapshots[index] : NULL;
+}
 
 size_t buffer_line_count(void) { return nlines; }
 
@@ -247,6 +254,17 @@ bool buffer_load(const char *path) {
   return true;
 }
 
+static Snapshot capture_snapshot(size_t line, size_t offset) {
+  Snapshot captured = {
+      .nlines = nlines,
+      .line = line,
+      .offset = offset,
+  };
+
+  memcpy(captured.lines, lines, sizeof captured.lines);
+  return captured;
+}
+
 void snapshot(size_t line, size_t offset) {
   // Skip duplicate snapshots: the end-of-edit (Esc) snapshot already matches
   // the start-of-edit (dosnap) state for the next edit, and this also
@@ -261,22 +279,15 @@ void snapshot(size_t line, size_t offset) {
     memmove(snapshots, snapshots + 1, sizeof(Snapshot) * (MAXSNAP - 1));
     index = MAXSNAP - 1;
   }
-  snapshots[index] = (Snapshot){
-      .nlines = nlines,
-      .line = line,
-      .offset = offset,
-  };
-
-  memcpy(snapshots[index].lines, lines, sizeof(lines));
-
+  snapshots[index] = capture_snapshot(line, offset);
   nsnaps = index + 1;
   nundos = 0;
   return;
 }
 
 bool undo(size_t *line, size_t *offset) {
-  // nsnaps - 1 => latest statejk
-  // nundos     => how many steps back from n - 1
+  // nsnaps - 1 => latest state
+  // nundos     => how many steps back from nsnaps - 1
   if (nsnaps < 2 || nundos >= nsnaps - 1)
     return false;
 

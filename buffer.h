@@ -7,6 +7,7 @@
 #define MAXCHARS 20
 #define MAXLINES 5
 
+// Gap buffer for a single line: text lives in [0, gstart) and [gend, MAXCHARS).
 typedef struct {
   char chrs[MAXCHARS];
   size_t gstart;
@@ -37,4 +38,7 @@ bool buffer_load(const char *path);
 void snapshot(size_t line, size_t offset);
 bool undo(size_t *line, size_t *offset);
 bool redo(size_t *line, size_t *offset);
+size_t snapshot_count(void);
+size_t snapshot_undo_count(void);
+const Snapshot *snapshot_at(size_t index);
 #endif
