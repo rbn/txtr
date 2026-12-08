@@ -1,7 +1,7 @@
 c_files := \
-	main.c terminal.c buffer.c
+	main.c terminal.c buffer.c ui.c debug.c
 h_files := \
-	buffer.h terminal.h
+	buffer.h terminal.h ui.h debug.h
 
 
 CC = gcc
