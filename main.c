@@ -24,7 +24,7 @@ struct cursor {
 struct cursor cursor;
 
 static const char *message = ""; // status message
-static const char *path = "[unnamed]";
+static const char *path;
 
 void set_cursor(size_t line, size_t offset) {
   cursor.line = line;
@@ -136,7 +136,9 @@ int teardown(void) {
 }
 
 /* txtr: my very own text editor */
-int main(void) {
+int main(int argc, char *argv[]) {
+
+  path = argc > 1 ? argv[1] : "[unnamed]";
 
   if (startup() != EXIT_SUCCESS)
     return EXIT_FAILURE;
