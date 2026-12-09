@@ -28,6 +28,32 @@ int set_terminal(void) {
   return EXIT_SUCCESS;
 }
 
+/* enter alternate screen */
+static void create_window(void) {
+  fputs("\x1b[?1049h", stdout);
+}
+
+static void close_window(void) {
+  printf("\x1b[?1049l");
+  fflush(stdout);
+}
+
+int terminal_init(void) {
+  if (set_terminal() != EXIT_SUCCESS)
+    return EXIT_FAILURE;
+  create_window();
+  return EXIT_SUCCESS;
+}
+
+int terminal_cleanup(void) {
+  if (unset_terminal() != EXIT_SUCCESS) {
+    close_window();
+    return EXIT_FAILURE;
+  }
+  close_window();
+  return EXIT_SUCCESS;
+}
+
 int unset_terminal(void) {
 
   /* restore term settings */

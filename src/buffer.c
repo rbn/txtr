@@ -10,10 +10,10 @@
 static Line lines[MAXLINES];
 static size_t nlines = 0;
 
-// undo/redo history: nundos is how many steps back from (nsnaps - 1) we are
+// undo/redo history: snap_index is the 0-based index of the active snapshot
 static Snapshot snapshots[MAXSNAP];
 static size_t nsnaps = 0;
-static size_t nundos = 0;
+static size_t snap_index = 0;
 
 static bool valid_line(size_t line_no) { return line_no < nlines; }
 
@@ -40,7 +40,9 @@ size_t buffer_length(size_t line_no) {
 
 size_t snapshot_count(void) { return nsnaps; }
 
-size_t snapshot_undo_count(void) { return nundos; }
+size_t snapshot_undo_count(void) {
+  return nsnaps > 0 ? nsnaps - 1 - snap_index : 0;
+}
 
 const Snapshot *snapshot_at(size_t index) {
   return index < nsnaps ? &snapshots[index] : NULL;
@@ -266,57 +268,47 @@ static Snapshot capture_snapshot(size_t line, size_t offset) {
 }
 
 void snapshot(size_t line, size_t offset) {
-  // Skip duplicate snapshots: the end-of-edit (Esc) snapshot already matches
-  // the start-of-edit (dosnap) state for the next edit, and this also
-  // avoids recording no-op edits (e.g. typing then backspacing everything).
+  // Guard 1: skip if buffer matches the active snapshot (e.g., start-of-edit
+  // already matches previous Esc snapshot, or typing then backspacing all).
   if (nsnaps > 0) {
-    Snapshot *cur = &snapshots[nsnaps - 1 - nundos];
+    Snapshot *cur = &snapshots[snap_index];
     if (cur->nlines == nlines && memcmp(cur->lines, lines, sizeof(lines)) == 0)
       return;
   }
-  size_t index = nsnaps - nundos;
+
+  // Guard 2: if history is full, evict the oldest snapshot to make room.
+  size_t index = nsnaps > 0 ? snap_index + 1 : 0;
   if (index >= MAXSNAP) {
     memmove(snapshots, snapshots + 1, sizeof(Snapshot) * (MAXSNAP - 1));
     index = MAXSNAP - 1;
   }
+
   snapshots[index] = capture_snapshot(line, offset);
+  snap_index = index;
   nsnaps = index + 1;
-  nundos = 0;
-  return;
 }
 
-bool undo(size_t *line, size_t *offset) {
-  // nsnaps - 1 => latest state
-  // nundos     => how many steps back from nsnaps - 1
-  if (nsnaps < 2 || nundos >= nsnaps - 1)
-    return false;
-
-  size_t index = nsnaps - 1 - (nundos + 1);
+static void restore_snapshot(size_t index, size_t *line, size_t *offset) {
   Snapshot snp = snapshots[index];
-
   memcpy(lines, snp.lines, sizeof(snp.lines));
-
   nlines = snp.nlines;
   *line = snp.line;
   *offset = snp.offset;
+  snap_index = index;
+}
 
-  nundos++;
+bool undo(size_t *line, size_t *offset) {
+  if (nsnaps < 2 || snap_index == 0)
+    return false;
+
+  restore_snapshot(snap_index - 1, line, offset);
   return true;
 }
 
 bool redo(size_t *line, size_t *offset) {
-  if (nundos < 1 || nsnaps < 2)
+  if (nsnaps < 2 || snap_index + 1 >= nsnaps)
     return false;
 
-  size_t index = nsnaps - 1 - (nundos - 1);
-  Snapshot snp = snapshots[index];
-
-  memcpy(lines, snp.lines, sizeof(snp.lines));
-
-  nlines = snp.nlines;
-  *line = snp.line;
-  *offset = snp.offset;
-
-  nundos--;
+  restore_snapshot(snap_index + 1, line, offset);
   return true;
 }
