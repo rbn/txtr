@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define VIEWPORT_ROWS 5
+#define VIEWPORT_ROWS 60
 #define STATUS_BAR_ROWS 3
 #define LINE_NUMBER_COLUMN 1
 #define TEXT_COLUMN 8

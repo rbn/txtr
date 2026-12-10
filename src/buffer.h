@@ -4,8 +4,8 @@
 #ifndef BUFFER_H
 #define BUFFER_H
 
-#define MAXCHARS 20
-#define MAXLINES 5
+#define MAXCHARS 60
+#define MAXLINES 80
 
 // Gap buffer for a single line: text lives in [0, gstart) and [gend, MAXCHARS).
 typedef struct {
@@ -21,6 +21,12 @@ typedef struct {
   size_t offset;
 } Snapshot;
 
+typedef enum {
+  BUFFER_LOAD_OK,
+  BUFFER_LOAD_NOT_FOUND,
+  BUFFER_LOAD_ERROR,
+} BufferLoadResult;
+
 Line *insert_new_line_at(size_t line_no);
 bool insert_char(char c, size_t pos, size_t line_no);
 int delete_char(size_t pos, size_t line_no);
@@ -34,7 +40,7 @@ const char *buffer_chrs(size_t line_no);
 bool delete_line(size_t line_no);
 bool join_line(size_t line_no);
 bool buffer_save(const char *path);
-bool buffer_load(const char *path);
+BufferLoadResult buffer_load(const char *path);
 void snapshot(size_t line, size_t offset);
 bool undo(size_t *line, size_t *offset);
 bool redo(size_t *line, size_t *offset);

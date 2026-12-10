@@ -6,10 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define OUTPUT_FILE "output.txt"
-
 static void draw_screen(const Editor *ed) {
-  ui_draw(ed->cursor.line, ed->cursor.offset, ed->mode, ed->path, ed->message);
+  ui_draw(ed->cursor.line, ed->cursor.offset, ed->mode,
+          ed->path != NULL ? ed->path : "[unnamed]", ed->message);
 }
 
 static bool handle_insert_key(Editor *ed, int c) {
@@ -84,22 +83,35 @@ static bool handle_normal_key(Editor *ed, int c) {
     return false;
   }
   case 'S':
-    if (!buffer_save(OUTPUT_FILE)) {
+    if (ed->path == NULL) {
+      ed->message = "No file path";
+    } else if (!buffer_save(ed->path)) {
       ed->message = "Save failed";
     } else {
-      ed->message = "Save succesful";
-      ed->path = OUTPUT_FILE;
+      ed->message = "Save successful";
     }
     return true;
-  case 'R':
-    if (buffer_load(OUTPUT_FILE)) {
+  case 'R': {
+    if (ed->path == NULL) {
+      ed->message = "No file path";
+      return true;
+    }
+
+    BufferLoadResult result = buffer_load(ed->path);
+    switch (result) {
+    case BUFFER_LOAD_OK:
       editor_set_cursor(ed, 0, 0);
       ed->message = "Read successful";
-      ed->path = OUTPUT_FILE;
-    } else {
+      break;
+    case BUFFER_LOAD_NOT_FOUND:
+      ed->message = "File not found";
+      break;
+    case BUFFER_LOAD_ERROR:
       ed->message = "Read failed";
+      break;
     }
     return true;
+  }
   case 'l':
   case 'h':
   case 'j':
@@ -127,20 +139,44 @@ static bool handle_normal_key(Editor *ed, int c) {
   }
 }
 
-static int startup(Editor *ed) {
+static int startup(Editor *ed, char *path_requested) {
   if (terminal_init() != EXIT_SUCCESS)
     return EXIT_FAILURE;
 
-  insert_new_line_at(0);
-  editor_init(ed);
+  if (path_requested == NULL) {
+    editor_set_path(ed, NULL);
+    insert_new_line_at(0);
+  } else {
+    BufferLoadResult result = buffer_load(path_requested);
+    switch (result) {
+    case BUFFER_LOAD_OK:
+      editor_set_path(ed, path_requested);
+      editor_set_message(ed, "Successfully loaded file");
+      break;
+
+    case BUFFER_LOAD_NOT_FOUND:
+      editor_set_path(ed, path_requested);
+      insert_new_line_at(0);
+      editor_set_message(ed, "New file");
+      break;
+    case BUFFER_LOAD_ERROR:
+      editor_set_message(ed, "Error loading file");
+      terminal_cleanup();
+      return EXIT_FAILURE;
+    }
+  }
+
   draw_screen(ed);
   return EXIT_SUCCESS;
 }
 
 /* txtr: my very own text editor */
-int main(void) {
+int main(int argc, char **argv) {
   Editor ed;
-  if (startup(&ed) != EXIT_SUCCESS)
+  char *path_requested = argc > 1 ? argv[1] : NULL;
+  editor_init(&ed);
+
+  if (startup(&ed, path_requested) != EXIT_SUCCESS)
     return EXIT_FAILURE;
 
   int c;

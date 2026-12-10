@@ -96,14 +96,15 @@ static void draw_statusbar(size_t cursor_line, size_t cursor_offset, char mode,
 }
 
 void ui_draw(size_t cursor_line, size_t cursor_offset, char mode,
-             const char *path, const char *message) {
+             const char *buffer_display_name, const char *message) {
   if (cursor_line >= buffer_line_count() ||
       cursor_offset > buffer_length(cursor_line))
     return;
 
   draw_header();
   draw_viewport();
-  draw_statusbar(cursor_line, cursor_offset, mode, path, message);
+  draw_statusbar(cursor_line, cursor_offset, mode, buffer_display_name,
+                 message);
   debug_draw(translate_line_to_term(VIEWPORT_ROWS) + STATUS_BAR_ROWS,
              cursor_line, cursor_offset);
   set_term_cursor(translate_line_to_term(cursor_line),

@@ -1,4 +1,5 @@
 #include "buffer.h"
+#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -200,11 +201,12 @@ bool buffer_save(const char *path) {
   return ok;
 }
 
-bool buffer_load(const char *path) {
+BufferLoadResult buffer_load(const char *path) {
   FILE *file = fopen(path, "rb");
   if (file == NULL) {
-    perror(path);
-    return false;
+    if (errno == ENOENT)
+      return BUFFER_LOAD_NOT_FOUND;
+    return BUFFER_LOAD_ERROR;
   }
 
   Line pending[MAXLINES] = {0};
@@ -249,11 +251,11 @@ bool buffer_load(const char *path) {
     ok = false;
 
   if (!ok)
-    return false;
+    return BUFFER_LOAD_ERROR;
 
   memcpy(lines, pending, sizeof lines);
   nlines = count;
-  return true;
+  return BUFFER_LOAD_OK;
 }
 
 static Snapshot capture_snapshot(size_t line, size_t offset) {

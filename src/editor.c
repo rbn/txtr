@@ -5,10 +5,15 @@ void editor_init(Editor *ed) {
   ed->cursor.line = 0;
   ed->cursor.offset = 0;
   ed->mode = NORMAL;
-  ed->path = "[unnamed]";
+  ed->path = "";
   ed->message = "";
   ed->running = true;
   ed->edit_starting = true;
+}
+
+void editor_set_path(Editor *ed, char *path_string) { ed->path = path_string; }
+void editor_set_message(Editor *ed, char *message_string) {
+  ed->message = message_string;
 }
 
 void editor_set_cursor(Editor *ed, size_t line, size_t offset) {
