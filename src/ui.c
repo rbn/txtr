@@ -30,7 +30,6 @@ void set_term_cursor(size_t term_line, size_t term_offset) {
 
 static void draw_header(void) {
   reset_style();
-  printf("\x1b[2J\x1b[H"); /* Clear screen and move home */
   set_bg(56, 56, 56);
   clear_line();
   printf("\x1b[96m◆  "); /* Cyan diamond */
@@ -101,6 +100,7 @@ void ui_draw(size_t cursor_line, size_t cursor_offset, char mode,
       cursor_offset > buffer_length(cursor_line))
     return;
 
+  printf("\x1b[?25l");
   draw_header();
   draw_viewport();
   draw_statusbar(cursor_line, cursor_offset, mode, buffer_display_name,
@@ -109,5 +109,6 @@ void ui_draw(size_t cursor_line, size_t cursor_offset, char mode,
              cursor_line, cursor_offset);
   set_term_cursor(translate_line_to_term(cursor_line),
                   translate_offset_to_term(cursor_offset));
+  printf("\x1b[?25h");
   fflush(stdout);
 }

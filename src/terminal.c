@@ -29,11 +29,10 @@ int set_terminal(void) {
 }
 
 /* enter alternate screen */
-static void create_window(void) {
-  fputs("\x1b[?1049h", stdout);
-}
+static void create_window(void) { fputs("\x1b[?1049h\x1b[2J\x1b[H", stdout); }
 
 static void close_window(void) {
+  printf("x1b[?25h");
   printf("\x1b[?1049l");
   fflush(stdout);
 }
