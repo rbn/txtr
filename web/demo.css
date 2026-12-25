@@ -31,3 +31,9 @@ footer { color: #505955; font-size: .9rem; }
   dt { margin-bottom: .4em; }
   header span { display: none; }
 }
+
+/* The notebook adds a sticky navigation bar and version links at build time. */
+body header:has(.nb-home) { padding-inline: 1rem; }
+body header:has(.nb-home) span { color: #ffab80; }
+body .nb-versions { max-width: 900px; margin: auto; }
+body .nb-versions a[aria-current], body .nb-readme > div { color: #943c10; }
