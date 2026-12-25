@@ -21,6 +21,39 @@ make
 ./txtr
 ```
 
+## Browser demo
+
+With the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html)
+active, Node.js, npm and Python 3 installed, run from the repository root:
+
+```sh
+make web
+python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
+```
+
+Open http://127.0.0.1:8000/ in a desktop browser. The demo uses the same
+C editor, renderer and debug view as Linux. The native loop calls
+`editor_key` after each `getchar()`. In the browser, JavaScript calls it
+on keydown and passes the resulting ANSI output to xterm.js.
+
+Click the terminal, press **i**, type a few characters, press **Esc**, then
+try **u** and **r**. Move with **h j k l**. **S** saves to an in-memory
+`output.txt` and **R** reads it. Refresh or reset restores the sample.
+The current limits are five lines of 19 printable ASCII characters each.
+Use a physical keyboard. Paste and persistent storage are outside this demo.
+
+The first web build installs the locked xterm.js dependency locally.
+Serve the entire generated `web/dist/` directory together over HTTP with
+`.wasm` served as `application/wasm`. No server-side editor or CDN is required.
+Native `make` does not require any web tools.
+
+Optional browser test after building (Python with Playwright installed):
+
+```sh
+python3 -m playwright install chromium
+python3 web/test_demo.py
+```
+
 ## Roadmap
 
 Each milestone has a behavior to check before moving on.

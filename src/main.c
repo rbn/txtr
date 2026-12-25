@@ -111,169 +111,159 @@ void close_window(void) {
   fflush(stdout);
 }
 
-int startup(void) {
+// Both hosts dispatch one input byte at a time. False requests shutdown.
+bool editor_key(int c) {
+  static bool dosnap = true; // one pre-edit snapshot per insert session
+  message = "";
+  if (c == '\x03') // ctrl-c
+    return false;
+  if (mode == INSERT) {
+    if (c == '\x1b') { // Esc
+      if (!dosnap)
+        snapshot(cursor.line, cursor.offset);
+      dosnap = true;
+      set_editor_mode(NORMAL);
+      return true;
+    }
+
+    // take snapshot first time entering insert mode
+    if (dosnap)
+      snapshot(cursor.line, cursor.offset);
+
+    if (c == '\b' || c == '\x7f') { // Backspace / DEL
+      if (cursor.offset == 0 && cursor.line > 0) {
+        dosnap = false;
+        size_t len = buffer_length(cursor.line - 1);
+        if (join_line(cursor.line - 1)) {
+          cursor.line--;
+          cursor.offset = len;
+          draw_screen();
+        }
+      } else if (cursor.offset > 0) {
+        dosnap = false;
+        if (delete_char(cursor.offset, cursor.line) == EXIT_SUCCESS) {
+          cursor.offset--;
+          draw_screen();
+        }
+      }
+    } else if (c == '\n') {
+      dosnap = false;
+      int next_line_no = split_line(cursor.offset, cursor.line);
+      if (next_line_no >= 0) {
+        move_cursor_xy(next_line_no, 0);
+        draw_screen();
+      }
+    } else if (c >= ' ' && c <= '~') {
+      dosnap = false;
+      if (insert_char(c, cursor.offset, cursor.line)) {
+        move_cursor_right();
+        draw_screen();
+      }
+    }
+    return true;
+  }
+
+  switch (c) {
+  case 'q':
+    return false;
+  case 'D':
+    if (delete_line(cursor.line)) {
+      size_t count = buffer_line_count();
+      if (cursor.line >= count)
+        cursor.line = count - 1;
+
+      size_t len = buffer_length(cursor.line);
+      if (cursor.offset > len)
+        cursor.offset = len;
+
+      draw_screen();
+    }
+    break;
+  case 'J': {
+    size_t len = buffer_length(cursor.line);
+    if (join_line(cursor.line)) {
+      cursor.offset = len;
+      draw_screen();
+    }
+    break;
+  }
+  case 'S': {
+    const char *save_file = OUTPUT_FILE;
+    if (!buffer_save(save_file))
+      message = "Save failed";
+    else {
+      message = "Save successful";
+      path = save_file;
+    }
+    draw_screen();
+    break;
+  }
+  case 'R': {
+    const char *read_file = OUTPUT_FILE;
+    if (buffer_load(read_file)) {
+      set_cursor(0, 0);
+      message = "Read successful";
+      path = read_file;
+      draw_screen();
+    } else {
+      message = "Read failed";
+      draw_screen();
+    }
+    break;
+  }
+  case 'l':
+  case 'h':
+  case 'j':
+  case 'k':
+    move_cursor(c);
+    break;
+  case 'u':
+    if (undo(&cursor.line, &cursor.offset)) {
+      set_cursor(cursor.line, cursor.offset);
+      draw_screen();
+    }
+    break;
+  case 'r':
+    if (redo(&cursor.line, &cursor.offset)) {
+      set_cursor(cursor.line, cursor.offset);
+      draw_screen();
+    }
+    break;
+  case INSERT:
+    set_editor_mode(c);
+    break;
+  case NORMAL:
+    set_editor_mode(c);
+    break;
+  }
+  return true;
+}
+
+#ifndef __EMSCRIPTEN__
+int main(int argc, char *argv[]) {
+  path = argc > 1 ? argv[1] : "[unnamed]";
   if (set_terminal() != EXIT_SUCCESS)
     return EXIT_FAILURE;
-
-  mode = NORMAL;
   create_window();
+  mode = NORMAL;
   insert_new_line_at(0);
-  set_cursor(0, 0);
-  set_term_cursor(translate_line_to_term(cursor.line),
-                  translate_offset_to_term(cursor.offset));
   draw_screen();
-  return EXIT_SUCCESS;
-}
-
-int teardown(void) {
-  if (unset_terminal() != EXIT_SUCCESS) {
-    close_window();
-    return EXIT_FAILURE;
+  int c;
+  while ((c = getchar()) != EOF && editor_key(c)) {
+    // getchar blocks until the next key.
   }
-
+  int result = unset_terminal();
   close_window();
-  return EXIT_SUCCESS;
+  return result;
 }
-
-/* txtr: my very own text editor */
-int main(int argc, char *argv[]) {
-
-  path = argc > 1 ? argv[1] : "[unnamed]";
-
-  if (startup() != EXIT_SUCCESS)
-    return EXIT_FAILURE;
-
-  int c, running = 1;
-  // Records one pre-edit snapshot per insert-mode session (cleared on Esc).
-  bool dosnap = true;
-
-  while (running && (c = getchar()) != EOF) {
-    message = "";
-    if (c == '\x03') // ctrl-c
-      break;
-    if (mode == INSERT) {
-      if (c == '\x1b') { // Esc
-        if (!dosnap)
-          snapshot(cursor.line, cursor.offset);
-        dosnap = true;
-        set_editor_mode(NORMAL);
-        continue;
-      }
-
-      // take snapshot first time entering insert mode
-      if (dosnap)
-        snapshot(cursor.line, cursor.offset);
-
-      if (c == '\b' || c == '\x7f') { // Backspace / DEL
-        if (cursor.offset == 0 && cursor.line > 0) {
-          dosnap = false;
-          size_t len = buffer_length(cursor.line - 1);
-          if (join_line(cursor.line - 1)) {
-            cursor.line--;
-            cursor.offset = len;
-            draw_screen();
-          }
-        } else if (cursor.offset > 0) {
-          dosnap = false;
-          if (delete_char(cursor.offset, cursor.line) == EXIT_SUCCESS) {
-            cursor.offset--;
-            draw_screen();
-          }
-        }
-      } else if (c == '\n') {
-        dosnap = false;
-        int next_line_no = split_line(cursor.offset, cursor.line);
-        if (next_line_no >= 0) {
-          move_cursor_xy(next_line_no, 0);
-          draw_screen();
-        }
-      } else if (c >= ' ' && c <= '~') {
-        dosnap = false;
-        if (insert_char(c, cursor.offset, cursor.line)) {
-          move_cursor_right();
-          draw_screen();
-        }
-      }
-      continue;
-    }
-
-    switch (c) {
-    case 'q':
-      running = 0;
-      break;
-    case 'D':
-      if (delete_line(cursor.line)) {
-        size_t count = buffer_line_count();
-        if (cursor.line >= count)
-          cursor.line = count - 1;
-
-        size_t len = buffer_length(cursor.line);
-        if (cursor.offset > len)
-          cursor.offset = len;
-
-        draw_screen();
-      }
-      break;
-    case 'J': {
-      size_t len = buffer_length(cursor.line);
-      if (join_line(cursor.line)) {
-        cursor.offset = len;
-        draw_screen();
-      }
-      break;
-    }
-    case 'S': {
-      const char *save_file = OUTPUT_FILE;
-      if (!buffer_save(save_file))
-        message = "Save failed";
-      else {
-        message = "Save succesful";
-        path = save_file;
-      }
-      draw_screen();
-      break;
-    }
-    case 'R': {
-      const char *read_file = OUTPUT_FILE;
-      if (buffer_load(read_file)) {
-        set_cursor(0, 0);
-        message = "Read successful";
-        path = read_file;
-        draw_screen();
-      } else {
-        message = "Read failed";
-        draw_screen();
-      }
-      break;
-    }
-    case 'l':
-    case 'h':
-    case 'j':
-    case 'k':
-      move_cursor(c);
-      break;
-    case 'u':
-      if (undo(&cursor.line, &cursor.offset)) {
-        set_cursor(cursor.line, cursor.offset);
-        draw_screen();
-      }
-      break;
-    case 'r':
-      if (redo(&cursor.line, &cursor.offset)) {
-        set_cursor(cursor.line, cursor.offset);
-        draw_screen();
-      }
-      break;
-    case INSERT:
-      set_editor_mode(c);
-      break;
-    case NORMAL:
-      set_editor_mode(c);
-      break;
-    }
-  }
-
-  if (teardown() != EXIT_SUCCESS)
-    return EXIT_FAILURE;
-  return EXIT_SUCCESS;
+#else
+// The browser supplies a fresh in-memory output.txt before startup.
+void web_start(void) {
+  path = OUTPUT_FILE;
+  create_window();
+  if (!buffer_load(path))
+    insert_new_line_at(0);
+  mode = NORMAL;
+  draw_screen();
 }
+#endif
