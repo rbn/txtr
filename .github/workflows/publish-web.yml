@@ -1,0 +1,142 @@
+name: Publish txtr demo
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (for example v0.1.0)
+        required: true
+        type: string
+      dry_run:
+        description: Build and check only, without updating the website
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      - name: Get workflow scripts and release history
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the exact release commit
+        id: release
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo 'Expected vMAJOR.MINOR.PATCH'; exit 1;
+          }
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$commit" = "$(git rev-parse HEAD)"
+          fi
+          git merge-base --is-ancestor "$commit" origin/main || {
+            echo 'Merge the release commit into main first.'; exit 1;
+          }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          git worktree add --detach "$RUNNER_TEMP/release" "$commit"
+
+      - name: Set up Emscripten 4.0.10 and build the tagged source
+        run: |
+          sdk="$RUNNER_TEMP/emsdk"
+          git clone --depth 1 --branch 4.0.10 https://github.com/emscripten-core/emsdk.git "$sdk"
+          test "$(git -C "$sdk" rev-parse HEAD)" = 62a853cd3b3134398ce85cde8bb5cbb2ef0194cb
+          "$sdk/emsdk" install 4.0.10
+          "$sdk/emsdk" activate 4.0.10
+          source "$sdk/emsdk_env.sh"
+          make -C "$RUNNER_TEMP/release" web
+
+      - name: Exercise the editor in Chromium
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          python3 -m venv "$RUNNER_TEMP/test-env"
+          source "$RUNNER_TEMP/test-env/bin/activate"
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+          python web/test_demo.py
+
+      - name: Package the static demo and release notes
+        run: |
+          cd "$RUNNER_TEMP/release/web/dist"
+          cp ../README.md .
+          mkdir "$RUNNER_TEMP/demo"
+          for file in index.html demo.css demo.js txtr.js txtr.wasm xterm.js xterm.css xterm-LICENSE.txt README.md; do
+            test -s "$file" && test ! -L "$file" || exit 1
+            cp "$file" "$RUNNER_TEMP/demo/"
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: txtr-${{ steps.release.outputs.version }}
+          path: ${{ runner.temp }}/demo/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: (github.event_name == 'push' && !github.event.deleted) || (github.ref == 'refs/heads/main' && !inputs.dry_run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: web
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: txtr-${{ needs.build.outputs.version }}
+          path: demo
+
+      - name: Check publishing configuration
+        env:
+          TOKEN: ${{ secrets.WEB_PUBLISH_TOKEN }}
+        run: |
+          if [[ -z "$TOKEN" ]]; then
+            echo "::error::Set WEB_PUBLISH_TOKEN in the txtr web environment. See ci/README.md."
+            exit 1
+          fi
+
+      - name: Check out the notebook
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: rbn/richnyman.com
+          ref: main
+          path: site
+          token: ${{ secrets.WEB_PUBLISH_TOKEN }}
+
+      - name: Publish only this version and trigger the Azure workflow
+        working-directory: site
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SOURCE_SHA: ${{ needs.build.outputs.commit }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          dest="public/txtr/$VERSION"
+          if [[ -e "$dest" ]]; then
+            diff -qr "$dest" ../demo || { echo 'Version already published with different contents. Use a new tag.'; exit 1; }
+            echo "v$VERSION is already published."
+            exit 0
+          fi
+          mkdir -p "$dest"
+          for file in index.html demo.css demo.js txtr.js txtr.wasm xterm.js xterm.css xterm-LICENSE.txt README.md; do
+            test -f "../demo/$file" && test ! -L "../demo/$file" || exit 1
+            cp "../demo/$file" "$dest/"
+            git add -- "$dest/$file"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish txtr v$VERSION" -m "Source: rbn/txtr@$SOURCE_SHA"
+          git push origin HEAD:main
