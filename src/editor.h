@@ -21,6 +21,7 @@ typedef struct {
   const char *message;
   bool running;
   bool edit_starting;
+  bool show_splash;
 } Editor;
 
 void editor_init(Editor *ed);

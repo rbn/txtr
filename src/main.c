@@ -8,7 +8,8 @@
 
 static void draw_screen(const Editor *ed) {
   ui_draw(ed->cursor.line, ed->cursor.offset, ed->mode,
-          ed->path != NULL ? ed->path : "[unnamed]", ed->message);
+          ed->path != NULL ? ed->path : "[unnamed]", ed->message,
+          ed->show_splash);
 }
 
 static bool handle_insert_key(Editor *ed, int c) {
@@ -145,6 +146,7 @@ static int startup(Editor *ed, char *path_requested) {
 
   if (path_requested == NULL) {
     editor_set_path(ed, NULL);
+    ed->show_splash = true;
     insert_new_line_at(0);
   } else {
     BufferLoadResult result = buffer_load(path_requested);
@@ -185,9 +187,13 @@ int main(int argc, char **argv) {
     if (c == '\x03') // ctrl-c
       break;
 
+    bool dismissed_splash = ed.show_splash;
+    if (dismissed_splash)
+      ed.show_splash = false;
+
     bool redraw = (ed.mode == INSERT) ? handle_insert_key(&ed, c)
                                       : handle_normal_key(&ed, c);
-    if (redraw)
+    if (redraw || dismissed_splash)
       draw_screen(&ed);
   }
 

@@ -9,6 +9,7 @@ void editor_init(Editor *ed) {
   ed->message = "";
   ed->running = true;
   ed->edit_starting = true;
+  ed->show_splash = false;
 }
 
 void editor_set_path(Editor *ed, char *path_string) { ed->path = path_string; }
