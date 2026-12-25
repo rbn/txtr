@@ -18,7 +18,7 @@ From the repository root on Linux or WSL, with a C compiler and Make installed:
 
 ```sh
 make
-./txtr
+./build/txtr
 ```
 
 ## Browser demo
@@ -33,13 +33,13 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 
 Open http://127.0.0.1:8000/ in a desktop browser. The demo uses the same
 C editor, renderer and debug view as Linux. The native loop calls
-`editor_key` after each `getchar()`. In the browser, JavaScript calls it
+`dispatch_key` after each `getchar()`. In the browser, JavaScript reaches it via `editor_key`
 on keydown and passes the resulting ANSI output to xterm.js.
 
 Click the terminal, press **i**, type a few characters, press **Esc**, then
 try **u** and **r**. Move with **h j k l**. **S** saves to an in-memory
 `output.txt` and **R** reads it. Refresh or reset restores the sample.
-The current limits are five lines of 19 printable ASCII characters each.
+The demo limits are five lines of 19 printable ASCII characters each.
 Use a physical keyboard. Paste and persistent storage are outside this demo.
 
 The first web build installs the locked xterm.js dependency locally.
@@ -75,9 +75,9 @@ Each milestone has a behavior to check before moving on.
 - [ ] **4. Grow the line array**
   - I can load or insert more than the original line limit, and a failed allocation leaves the document usable.
   - **C practice.** Dynamic arrays, capacity growth, and safe use of `realloc`.
-- [ ] **5. Grow each line’s gap buffer**
-  - I can edit a line longer than the original limit and scroll horizontally to follow the cursor. Undo and redo still restore independent copies of the document.
-  - **C practice.** Moving overlapping memory, deep copies, and freeing owned allocations.
+- [ ] **5. Grow each line’s gap buffer & ring-buffer snapshots**
+  - I can edit a line longer than the original limit and scroll horizontally to follow the cursor. Undo and redo still restore independent copies of the document, and full history wraps in `O(1)` without shifting snapshots.
+  - **C practice.** Moving overlapping memory, deep copies, freeing owned allocations, and replacing the `memmove` snapshot shift with a true circular/ring buffer (`% MAXSNAP`) that frees evicted slots.
 
 ### Stage 3 · Make editing faster
 
@@ -98,7 +98,7 @@ Each milestone has a behavior to check before moving on.
   - **C practice.** Timing, repeatable benchmarks, and checking the cost of memory moves and terminal writes.
 - [ ] **10. Store edits in undo history**
   - I can undo and redo inserts, deletes, and line splits or joins using records of the changed text, while preserving insert-session grouping.
-  - **C practice.** Reversible operations, variable-sized records, and memory ownership.
+  - **C practice.** Reversible operations, variable-sized records, memory ownership, and optionally managing edit-node allocations with an arena/pool allocator or copy-on-write line sharing.
 
 The gap buffer stays in use through these stages. Measurements from larger files and longer edit sessions will help decide whether a piece table or another representation is worth trying.
 

@@ -1,269 +1,229 @@
 #include "buffer.h"
+#include "editor.h"
 #include "terminal.h"
 #include "ui.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
 
-#define OUTPUT_FILE "output.txt"
-#define MAXACTIONS 100
-
-typedef enum {
-  NORMAL = 110, // 'n'
-  INSERT = 105, // 'i'
-} Mode;
-static Mode mode; // current mode
-
-struct cursor {
-  size_t line;
-  size_t offset;
-};
-
-struct cursor cursor;
-
-static const char *message = ""; // status message
-static const char *path;
-
-void set_cursor(size_t line, size_t offset) {
-  cursor.line = line;
-  cursor.offset = offset;
+static void draw_screen(const Editor *ed) {
+  ui_draw(ed->cursor.line, ed->cursor.offset, ed->mode,
+          ed->path != NULL ? ed->path : "[unnamed]", ed->message,
+          ed->show_splash);
 }
 
-void draw_screen(void) {
-  ui_draw(cursor.line, cursor.offset, mode, path, message);
-}
-
-void move_cursor_left(void) {
-  if (cursor.offset > 0)
-    cursor.offset--;
-}
-
-void move_cursor_right(void) {
-  if (cursor.offset < buffer_length(cursor.line))
-    cursor.offset++;
-}
-void move_cursor_up(void) {
-  if (cursor.line == 0)
-    return;
-  cursor.line--;
-
-  // remember that cursor line has been decremented,
-  // so we are now on the previous line
-  size_t len = buffer_length(cursor.line);
-  if (cursor.offset > len) {
-    cursor.offset = len;
-  }
-}
-
-void move_cursor_down(void) {
-  size_t count = buffer_line_count();
-  if (cursor.line + 1 >= count)
-    return;
-  cursor.line++;
-
-  // once again we have moved cursor line, so
-  // these checks apply to the next line down
-  size_t len = buffer_length(cursor.line);
-  if (cursor.offset > len)
-    cursor.offset = len;
-}
-
-void move_cursor(char dir) {
-  if (dir == 'l')
-    move_cursor_right();
-  if (dir == 'h')
-    move_cursor_left();
-  if (dir == 'j')
-    move_cursor_down();
-  if (dir == 'k')
-    move_cursor_up();
-  draw_screen();
-}
-
-void move_cursor_xy(size_t line, size_t offset) {
-  if (line >= buffer_line_count())
-    return;
-  if (offset > buffer_length(line))
-    return;
-  set_cursor(line, offset);
-}
-
-void set_editor_mode(Mode new_mode) {
-  if (new_mode == 'n') {
-    mode = new_mode;
-  }
-  if (new_mode == 'i') {
-    mode = new_mode;
-  }
-  draw_screen();
-}
-
-/* enter alternate screen */
-void create_window(void) {
-  fputs("\x1b[?1049h", stdout); /* Enter the alternate screen */
-}
-
-void close_window(void) {
-  /* restore screen */
-  printf("\x1b[?1049l");
-  fflush(stdout);
-}
-
-// Both hosts dispatch one input byte at a time. False requests shutdown.
-bool editor_key(int c) {
-  static bool dosnap = true; // one pre-edit snapshot per insert session
-  message = "";
-  if (c == '\x03') // ctrl-c
-    return false;
-  if (mode == INSERT) {
-    if (c == '\x1b') { // Esc
-      if (!dosnap)
-        snapshot(cursor.line, cursor.offset);
-      dosnap = true;
-      set_editor_mode(NORMAL);
-      return true;
-    }
-
-    // take snapshot first time entering insert mode
-    if (dosnap)
-      snapshot(cursor.line, cursor.offset);
-
-    if (c == '\b' || c == '\x7f') { // Backspace / DEL
-      if (cursor.offset == 0 && cursor.line > 0) {
-        dosnap = false;
-        size_t len = buffer_length(cursor.line - 1);
-        if (join_line(cursor.line - 1)) {
-          cursor.line--;
-          cursor.offset = len;
-          draw_screen();
-        }
-      } else if (cursor.offset > 0) {
-        dosnap = false;
-        if (delete_char(cursor.offset, cursor.line) == EXIT_SUCCESS) {
-          cursor.offset--;
-          draw_screen();
-        }
-      }
-    } else if (c == '\n') {
-      dosnap = false;
-      int next_line_no = split_line(cursor.offset, cursor.line);
-      if (next_line_no >= 0) {
-        move_cursor_xy(next_line_no, 0);
-        draw_screen();
-      }
-    } else if (c >= ' ' && c <= '~') {
-      dosnap = false;
-      if (insert_char(c, cursor.offset, cursor.line)) {
-        move_cursor_right();
-        draw_screen();
-      }
-    }
+static bool handle_insert_key(Editor *ed, int c) {
+  if (c == '\x1b') {        // Esc
+    if (!ed->edit_starting) // will not take snap in case of {i, Esc} sequence
+      snapshot(ed->cursor.line, ed->cursor.offset);
+    ed->edit_starting = true;
+    editor_set_mode(ed, NORMAL);
     return true;
   }
 
+  // take snapshot first time entering insert mode
+  if (ed->edit_starting)
+    snapshot(ed->cursor.line, ed->cursor.offset);
+
+  if (c == '\b' || c == '\x7f') { // Backspace / DEL
+    if (ed->cursor.offset == 0 && ed->cursor.line > 0) {
+      ed->edit_starting = false;
+      size_t len = buffer_length(ed->cursor.line - 1);
+      if (join_line(ed->cursor.line - 1)) {
+        ed->cursor.line--;
+        ed->cursor.offset = len;
+        return true;
+      }
+    } else if (ed->cursor.offset > 0) {
+      ed->edit_starting = false;
+      if (delete_char(ed->cursor.offset, ed->cursor.line) == EXIT_SUCCESS) {
+        ed->cursor.offset--;
+        return true;
+      }
+    }
+  } else if (c == '\n') {
+    ed->edit_starting = false;
+    int next_line_no = split_line(ed->cursor.offset, ed->cursor.line);
+    if (next_line_no >= 0) {
+      editor_move_cursor_xy(ed, (size_t)next_line_no, 0);
+      return true;
+    }
+  } else if (c >= ' ' && c <= '~') {
+    ed->edit_starting = false;
+    if (insert_char((char)c, ed->cursor.offset, ed->cursor.line)) {
+      editor_move_cursor(ed, 'l');
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool handle_normal_key(Editor *ed, int c) {
   switch (c) {
   case 'q':
+    ed->running = false;
     return false;
   case 'D':
-    if (delete_line(cursor.line)) {
+    if (delete_line(ed->cursor.line)) {
       size_t count = buffer_line_count();
-      if (cursor.line >= count)
-        cursor.line = count - 1;
+      if (ed->cursor.line >= count)
+        ed->cursor.line = count - 1;
 
-      size_t len = buffer_length(cursor.line);
-      if (cursor.offset > len)
-        cursor.offset = len;
-
-      draw_screen();
+      size_t len = buffer_length(ed->cursor.line);
+      if (ed->cursor.offset > len)
+        ed->cursor.offset = len;
+      return true;
     }
-    break;
+    return false;
   case 'J': {
-    size_t len = buffer_length(cursor.line);
-    if (join_line(cursor.line)) {
-      cursor.offset = len;
-      draw_screen();
+    size_t len = buffer_length(ed->cursor.line);
+    if (join_line(ed->cursor.line)) {
+      ed->cursor.offset = len;
+      return true;
     }
-    break;
+    return false;
   }
-  case 'S': {
-    const char *save_file = OUTPUT_FILE;
-    if (!buffer_save(save_file))
-      message = "Save failed";
-    else {
-      message = "Save successful";
-      path = save_file;
-    }
-    draw_screen();
-    break;
-  }
-  case 'R': {
-    const char *read_file = OUTPUT_FILE;
-    if (buffer_load(read_file)) {
-      set_cursor(0, 0);
-      message = "Read successful";
-      path = read_file;
-      draw_screen();
+  case 'S':
+    if (ed->path == NULL) {
+      ed->message = "No file path";
+    } else if (!buffer_save(ed->path)) {
+      ed->message = "Save failed";
     } else {
-      message = "Read failed";
-      draw_screen();
+      ed->message = "Save successful";
     }
-    break;
+    return true;
+  case 'R': {
+    if (ed->path == NULL) {
+      ed->message = "No file path";
+      return true;
+    }
+
+    BufferLoadResult result = buffer_load(ed->path);
+    switch (result) {
+    case BUFFER_LOAD_OK:
+      editor_set_cursor(ed, 0, 0);
+      ed->message = "Read successful";
+      break;
+    case BUFFER_LOAD_NOT_FOUND:
+      ed->message = "File not found";
+      break;
+    case BUFFER_LOAD_ERROR:
+      ed->message = "Read failed";
+      break;
+    }
+    return true;
   }
   case 'l':
   case 'h':
   case 'j':
   case 'k':
-    move_cursor(c);
-    break;
+    editor_move_cursor(ed, (char)c);
+    return true;
   case 'u':
-    if (undo(&cursor.line, &cursor.offset)) {
-      set_cursor(cursor.line, cursor.offset);
-      draw_screen();
+    if (undo(&ed->cursor.line, &ed->cursor.offset)) {
+      editor_set_cursor(ed, ed->cursor.line, ed->cursor.offset);
+      return true;
     }
-    break;
+    return false;
   case 'r':
-    if (redo(&cursor.line, &cursor.offset)) {
-      set_cursor(cursor.line, cursor.offset);
-      draw_screen();
+    if (redo(&ed->cursor.line, &ed->cursor.offset)) {
+      editor_set_cursor(ed, ed->cursor.line, ed->cursor.offset);
+      return true;
     }
-    break;
+    return false;
   case INSERT:
-    set_editor_mode(c);
-    break;
   case NORMAL:
-    set_editor_mode(c);
-    break;
+    editor_set_mode(ed, (Mode)c);
+    return true;
+  default:
+    return false;
   }
-  return true;
 }
 
-#ifndef __EMSCRIPTEN__
-int main(int argc, char *argv[]) {
-  path = argc > 1 ? argv[1] : "[unnamed]";
-  if (set_terminal() != EXIT_SUCCESS)
+static int startup(Editor *ed, char *path_requested) {
+  if (terminal_init() != EXIT_SUCCESS)
     return EXIT_FAILURE;
-  create_window();
-  mode = NORMAL;
-  insert_new_line_at(0);
-  draw_screen();
-  int c;
-  while ((c = getchar()) != EOF && editor_key(c)) {
-    // getchar blocks until the next key.
+
+  if (path_requested == NULL) {
+    editor_set_path(ed, NULL);
+    ed->show_splash = true;
+    insert_new_line_at(0);
+  } else {
+    BufferLoadResult result = buffer_load(path_requested);
+    switch (result) {
+    case BUFFER_LOAD_OK:
+      editor_set_path(ed, path_requested);
+      editor_set_message(ed, "Successfully loaded file");
+      break;
+
+    case BUFFER_LOAD_NOT_FOUND:
+      editor_set_path(ed, path_requested);
+      insert_new_line_at(0);
+      editor_set_message(ed, "New file");
+      break;
+    case BUFFER_LOAD_ERROR:
+      editor_set_message(ed, "Error loading file");
+      terminal_cleanup();
+      return EXIT_FAILURE;
+    }
   }
-  int result = unset_terminal();
-  close_window();
-  return result;
+
+  draw_screen(ed);
+  return EXIT_SUCCESS;
+}
+
+static void dispatch_key(Editor *ed, int c) {
+  ed->message = "";
+  if (c == '\x03') {
+    ed->running = false;
+    return;
+  }
+
+  bool dismissed_splash = ed->show_splash;
+  ed->show_splash = false;
+  bool redraw = ed->mode == INSERT ? handle_insert_key(ed, c)
+                                   : handle_normal_key(ed, c);
+  if (redraw || dismissed_splash)
+    draw_screen(ed);
+}
+
+#ifdef TXTR_DEMO
+// Browser callbacks must retain editor state between keystrokes.
+static Editor demo;
+
+int terminal_init(void) {
+  fputs("\x1b[?1049h", stdout);
+  return EXIT_SUCCESS;
+}
+
+int terminal_cleanup(void) {
+  fputs("\x1b[?1049l", stdout);
+  fflush(stdout);
+  return EXIT_SUCCESS;
+}
+
+int web_start(void) {
+  editor_init(&demo);
+  return startup(&demo, "output.txt");
+}
+
+bool editor_key(int c) {
+  dispatch_key(&demo, c);
+  return demo.running;
 }
 #else
-// The browser supplies a fresh in-memory output.txt before startup.
-void web_start(void) {
-  path = OUTPUT_FILE;
-  create_window();
-  if (!buffer_load(path))
-    insert_new_line_at(0);
-  mode = NORMAL;
-  draw_screen();
+int main(int argc, char **argv) {
+  Editor ed;
+  char *path_requested = argc > 1 ? argv[1] : NULL;
+  editor_init(&ed);
+
+  if (startup(&ed, path_requested) != EXIT_SUCCESS)
+    return EXIT_FAILURE;
+
+  int c;
+  while (ed.running && (c = getchar()) != EOF)
+    dispatch_key(&ed, c);
+
+  return terminal_cleanup();
 }
 #endif

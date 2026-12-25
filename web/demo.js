@@ -25,7 +25,7 @@ async function boot() {
   }
 
   app.FS.writeFile('output.txt', '\nHello, txtr!\ni to insert\nEsc to finish\n')
-  app._web_start()
+  if (app._web_start() !== 0) throw new Error("Could not open sample")
   paint()
   let running = true
   const keys = { Enter: 10, Escape: 27, Backspace: 127 }
@@ -39,14 +39,14 @@ async function boot() {
     event.preventDefault()
     if (!app._editor_key(code)) {
       running = false
-      app._close_window()
+      app._terminal_cleanup()
       terminal.blur()
       state.textContent = 'Editor closed. Choose Reset demo to start again.'
     }
     paint()
     return false
   })
-  state.textContent = 'Ready · Click the blue area to focus the editor.'
+  state.textContent = 'Ready · Click the terminal to focus the editor.'
   terminal.focus()
 }
 

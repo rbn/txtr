@@ -1,8 +1,6 @@
-/txtr
 .cache
 .gdb_history
 tmp*
-
+/build/
 /web/dist/
 /web/node_modules/
-/output.txt
