@@ -2,14 +2,6 @@ const state = document.querySelector('#state')
 document.querySelector('#reset').onclick = () => location.reload()
 
 async function boot() {
-  const terminal = new Terminal({
-    cols: 92, rows: 30, scrollback: 0, fontSize: 15,
-    fontFamily: 'Consolas, "Liberation Mono", monospace',
-    theme: { background: '#0000f5', cursor: '#fff' },
-    convertEol: true
-  })
-  terminal.open(document.querySelector('#terminal'))
-
   // Keep the full ANSI byte stream, including cursor moves after the last LF.
   const bytes = []
   const app = await createTxtr({
@@ -17,6 +9,21 @@ async function boot() {
       if (byte != null) bytes.push(byte)
     })]
   })
+  const hex = rgb => '#' + rgb.toString(16).padStart(6, '0')
+  const background = hex(app._web_background())
+  const foreground = hex(app._web_foreground())
+  const cursor = hex(app._web_accent())
+  const screen = document.querySelector('#screen')
+  screen.style.setProperty('--terminal-bg', background)
+  screen.style.setProperty('--terminal-accent', cursor)
+  const terminal = new Terminal({
+    cols: 92, rows: 30, scrollback: 0, fontSize: 15,
+    fontFamily: 'Consolas, "Liberation Mono", monospace',
+    theme: { background, foreground, cursor, cursorAccent: background },
+    convertEol: true
+  })
+  terminal.open(document.querySelector('#terminal'))
+
   const decoder = new TextDecoder()
   function paint() {
     // The native status bar uses a Powerline glyph absent from most web fonts.

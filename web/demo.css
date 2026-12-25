@@ -18,8 +18,8 @@ button, kbd {
 }
 button { margin-left: auto; padding: .55rem .8rem; cursor: pointer; }
 button:hover { background: #f0eee4; }
-#screen { overflow: auto; background: #0000f5; padding: 10px; }
-#screen:focus-within { outline: 2px solid #b84c14; outline-offset: 3px; }
+#screen { width: fit-content; max-width: 100%; box-sizing: border-box; overflow: auto; background: var(--terminal-bg); padding: 10px; border-radius: 5px; }
+#screen:focus-within { outline: 2px solid var(--terminal-accent); outline-offset: 3px; }
 #terminal { width: max-content; }
 #state { min-height: 1.3em; }
 dl > div { display: flex; align-items: baseline; padding: .45em 0; border-top: 1px solid #deddd5; }

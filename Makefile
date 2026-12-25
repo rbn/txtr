@@ -4,7 +4,7 @@ BUILD_DIR := build
 c_files := \
 	$(addprefix $(SRC_DIR)/, main.c terminal.c buffer.c ui.c debug.c editor.c)
 h_files := \
-	$(addprefix $(SRC_DIR)/, buffer.h terminal.h ui.h debug.h editor.h)
+	$(addprefix $(SRC_DIR)/, buffer.h terminal.h ui.h debug.h editor.h theme.h)
 
 TARGET := $(BUILD_DIR)/txtr
 
@@ -33,7 +33,7 @@ web: $(xterm)/lib/xterm.js
 	mkdir -p $(dist)
 	$(EMCC) $(common) -DTXTR_DEMO -std=c11 -Wall -Wextra -O2 --no-entry \
 		-sMODULARIZE -sEXPORT_NAME=createTxtr -sENVIRONMENT=web \
-		-sEXPORTED_FUNCTIONS=_web_start,_editor_key,_terminal_cleanup \
+		-sEXPORTED_FUNCTIONS=_web_start,_editor_key,_terminal_cleanup,_web_background,_web_foreground,_web_accent \
 		-sEXPORTED_RUNTIME_METHODS=FS -o $(dist)/txtr.js
 	cp web/index.html web/demo.js web/demo.css $(dist)/
 	cp $(xterm)/lib/xterm.js $(xterm)/css/xterm.css $(dist)/

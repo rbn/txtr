@@ -47,6 +47,12 @@ Serve the entire generated `web/dist/` directory together over HTTP with
 `.wasm` served as `application/wasm`. No server-side editor or CDN is required.
 Native `make` does not require any web tools.
 
+### Terminal colors
+
+Edit the RGB values in `src/theme.h` and rebuild with `make` or `make web`.
+The browser reads the background, text and accent colors from WebAssembly.
+The dark gray buffer and history panels are specific to the demo.
+
 Optional browser test after building (Python with Playwright installed):
 
 ```sh

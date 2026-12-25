@@ -1,6 +1,14 @@
 #include "debug.h"
 #include "buffer.h"
+#include "theme.h"
 #include <stdio.h>
+
+static void begin_debug_row(size_t row) {
+  printf("\x1b[%zu;1H", row);
+  set_bg(THEME_DEBUG);
+  set_fg(THEME_DEBUG_TEXT);
+  printf("\x1b[2K");
+}
 
 static void draw_arrays(size_t base_row, size_t *row_offset, size_t cursor_line,
                         size_t cursor_offset) {
@@ -9,8 +17,7 @@ static void draw_arrays(size_t base_row, size_t *row_offset, size_t cursor_line,
 
   for (size_t i = 0; i < max_lines_shown; ++i) {
     bool present = i < line_count;
-    printf("\x1b[%zu;1H\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m\x1b[2K",
-           base_row + (*row_offset)++);
+    begin_debug_row(base_row + (*row_offset)++);
 
     const char *buff = present ? buffer_chrs(i) : NULL;
     for (size_t j = 0; j < MAXCHARS; ++j) {
@@ -25,8 +32,7 @@ static void draw_arrays(size_t base_row, size_t *row_offset, size_t cursor_line,
     }
     printf("\\0\x1b[0m");
 
-    printf("\x1b[%zu;1H\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m\x1b[2K",
-           base_row + (*row_offset)++);
+    begin_debug_row(base_row + (*row_offset)++);
     for (size_t j = 0; j <= MAXCHARS; ++j) {
       if (!present) {
         printf(" . ");
@@ -68,8 +74,7 @@ static void draw_snapshots(size_t base_row, size_t *row_offset) {
   size_t undos = snapshot_undo_count();
   const size_t max_shown = 10;
 
-  printf("\x1b[%zu;1H\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m\x1b[2K",
-         base_row + (*row_offset)++);
+  begin_debug_row(base_row + (*row_offset)++);
   printf("snapshots: %zu  nundos: %zu\x1b[0m", total, undos);
 
   size_t cur = total > 0 ? total - 1 - undos : 0;
@@ -79,8 +84,7 @@ static void draw_snapshots(size_t base_row, size_t *row_offset) {
     const Snapshot *snp = present ? snapshot_at(i) : NULL;
     char preview[11] = "";
 
-    printf("\x1b[%zu;1H\x1b[48;2;0;0;245m\x1b[38;2;245;245;245m\x1b[2K",
-           base_row + (*row_offset)++);
+    begin_debug_row(base_row + (*row_offset)++);
     if (!present) {
       printf("    [empty]\x1b[0m");
       continue;
