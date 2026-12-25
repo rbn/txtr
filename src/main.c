@@ -172,7 +172,46 @@ static int startup(Editor *ed, char *path_requested) {
   return EXIT_SUCCESS;
 }
 
-/* txtr: my very own text editor */
+static void dispatch_key(Editor *ed, int c) {
+  ed->message = "";
+  if (c == '\x03') {
+    ed->running = false;
+    return;
+  }
+
+  bool dismissed_splash = ed->show_splash;
+  ed->show_splash = false;
+  bool redraw = ed->mode == INSERT ? handle_insert_key(ed, c)
+                                   : handle_normal_key(ed, c);
+  if (redraw || dismissed_splash)
+    draw_screen(ed);
+}
+
+#ifdef TXTR_DEMO
+// Browser callbacks must retain editor state between keystrokes.
+static Editor demo;
+
+int terminal_init(void) {
+  fputs("\x1b[?1049h", stdout);
+  return EXIT_SUCCESS;
+}
+
+int terminal_cleanup(void) {
+  fputs("\x1b[?1049l", stdout);
+  fflush(stdout);
+  return EXIT_SUCCESS;
+}
+
+int web_start(void) {
+  editor_init(&demo);
+  return startup(&demo, "output.txt");
+}
+
+bool editor_key(int c) {
+  dispatch_key(&demo, c);
+  return demo.running;
+}
+#else
 int main(int argc, char **argv) {
   Editor ed;
   char *path_requested = argc > 1 ? argv[1] : NULL;
@@ -182,22 +221,9 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
 
   int c;
-  while (ed.running && (c = getchar()) != EOF) {
-    ed.message = "";
-    if (c == '\x03') // ctrl-c
-      break;
+  while (ed.running && (c = getchar()) != EOF)
+    dispatch_key(&ed, c);
 
-    bool dismissed_splash = ed.show_splash;
-    if (dismissed_splash)
-      ed.show_splash = false;
-
-    bool redraw = (ed.mode == INSERT) ? handle_insert_key(&ed, c)
-                                      : handle_normal_key(&ed, c);
-    if (redraw || dismissed_splash)
-      draw_screen(&ed);
-  }
-
-  if (terminal_cleanup() != EXIT_SUCCESS)
-    return EXIT_FAILURE;
-  return EXIT_SUCCESS;
+  return terminal_cleanup();
 }
+#endif

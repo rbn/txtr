@@ -4,8 +4,14 @@
 #ifndef BUFFER_H
 #define BUFFER_H
 
+#ifdef TXTR_DEMO
+// Fit the live gap arrays below the editor in a 92-column terminal.
+#define MAXCHARS 20
+#define MAXLINES 5
+#else
 #define MAXCHARS 60
 #define MAXLINES 80
+#endif
 
 // Gap buffer for a single line: text lives in [0, gstart) and [gend, MAXCHARS).
 typedef struct {

@@ -4,7 +4,11 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#ifdef TXTR_DEMO
+#define VIEWPORT_ROWS 5
+#else
 #define VIEWPORT_ROWS 60
+#endif
 #define STATUS_BAR_ROWS 3
 #define LINE_NUMBER_COLUMN 1
 #define TEXT_COLUMN 8

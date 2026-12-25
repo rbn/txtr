@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>txtr · Interactive C editor</title>
+  <link rel="stylesheet" href="xterm.css">
+  <link rel="stylesheet" href="demo.css">
+  <script defer src="xterm.js"></script>
+  <script defer src="txtr.js"></script>
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>txtr</h1>
+      <span>C / WebAssembly</span>
+      <button id="reset">Reset demo</button>
+    </header>
+    <p>Click the editor, press <kbd>i</kbd> and type on the first line. Press <kbd>Esc</kbd> then <kbd>u</kbd> to undo.</p>
+    <div id="screen"><div id="terminal"></div></div>
+    <p id="state" role="status">Loading editor…</p>
+    <dl>
+      <div><dt>Move</dt><dd><kbd>h</kbd> left · <kbd>j</kbd> down · <kbd>k</kbd> up · <kbd>l</kbd> right</dd></div>
+      <div><dt>Normal mode</dt><dd><kbd>i</kbd> insert · <kbd>u</kbd> undo · <kbd>r</kbd> redo · <kbd>q</kbd> quit</dd></div>
+      <div><dt>Lines</dt><dd><kbd>J</kbd> join · <kbd>D</kbd> delete · <kbd>Enter</kbd> split in insert mode</dd></div>
+      <div><dt>Memory</dt><dd><kbd>S</kbd> save · <kbd>R</kbd> reload saved text</dd></div>
+    </dl>
+    <p>Watch the dots below the status bar. They mark the gap in each line’s storage. Edit in the middle of a word to see the gap move.</p>
+    <footer>Keyboard demo · 5 lines, 19 printable ASCII characters each. Saves stay in this tab until reset or refresh.</footer>
+  </main>
+</body>
+</html>

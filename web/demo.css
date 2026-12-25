@@ -1,0 +1,33 @@
+body {
+  background: #faf9f4;
+  color: #202b27;
+  font: 16px/1.55 system-ui, sans-serif;
+  margin: 0;
+}
+main { width: min(94%, 900px); margin: 2rem auto; }
+header { display: flex; align-items: center; gap: 1rem; }
+h1 { font: bold 2.3rem monospace; margin: 0; }
+header span, dt, #state { font: bold .85rem monospace; color: #a4400e; }
+button, kbd {
+  background: white;
+  color: inherit;
+  border: 1px solid #cbc9be;
+  border-radius: 4px;
+  padding: .1em .4em;
+  font: bold .9rem monospace;
+}
+button { margin-left: auto; padding: .55rem .8rem; cursor: pointer; }
+button:hover { background: #f0eee4; }
+#screen { width: fit-content; max-width: 100%; box-sizing: border-box; overflow: auto; background: var(--terminal-bg); padding: 10px; border-radius: 5px; }
+#screen:focus-within { outline: 2px solid var(--terminal-accent); outline-offset: 3px; }
+#terminal { width: max-content; }
+#state { min-height: 1.3em; }
+dl > div { display: flex; align-items: baseline; padding: .45em 0; border-top: 1px solid #deddd5; }
+dt { flex: 0 0 8rem; }
+dd { margin: 0; }
+footer { color: #505955; font-size: .9rem; }
+@media (max-width: 580px) {
+  dl > div { display: block; }
+  dt { margin-bottom: .4em; }
+  header span { display: none; }
+}
